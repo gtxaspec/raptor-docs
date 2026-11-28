@@ -507,9 +507,16 @@ typedef struct {
  *
  * On old SDK: obtained via IMP_ISP_Tuning_GetExpr / GetTotalGain.
  * On new SDK: obtained via IMP_ISP_Tuning_GetAeExprInfo.
+ *
+ * total_gain is the same linear [24.8] scale on every SoC, so night_gain
+ * and the day_gain_pct / probe_gain_pct ratios mean the same thing
+ * everywhere. T40/T41 report TotalGainDb, which is log2 of the linear
+ * gain in 16.16 fixed point whatever the SDK calls it; the HAL converts it
+ * (hal_gain.c, integer exp2, saturating at UINT32_MAX). The two
+ * multi-sensor readouts convert the same way.
  */
 typedef struct {
-    uint32_t    total_gain;      /* total gain (sensor analog + digital + ISP) */
+    uint32_t    total_gain;      /* total gain, linear [24.8] fixed point: 256 = 1.0x */
     uint32_t    exposure_time;   /* integration time in microseconds */
     uint32_t    ae_luma;         /* AE average luminance (where available) */
 } rss_exposure_t;
