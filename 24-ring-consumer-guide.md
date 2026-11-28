@@ -17,6 +17,7 @@ Ring buffers live in `/dev/shm/` with the prefix `rss_ring_`. The
 | `sub` | RVD | Secondary video stream |
 | `jpeg0` | RVD | JPEG snapshot stream |
 | `audio` | RAD | Audio (L16, G.711, AAC, or Opus) |
+| `audio2`, `audio3` | RAD | Optional extra audio encodes of the same capture (`[audio2]`, `[audio3]`); on demand, so `rss_ring_acquire` the ring |
 | `s1_main` | RVD | Sensor 1 main (multi-sensor only) |
 | `s1_sub` | RVD | Sensor 1 sub (multi-sensor only) |
 | `s1_jpeg0` | RVD | Sensor 1 JPEG (multi-sensor only) |
@@ -254,6 +255,11 @@ uint32_t rss_ring_reader_count(rss_ring_t *ring);
 `acquire` / `release` tell the producer that a consumer is actively
 reading. Producers use `reader_count` to make on-demand decisions
 (e.g., RVD skips JPEG encoding when no one is reading the JPEG ring).
+RAD's `audio2` / `audio3` outputs follow the same rule: by default they
+encode only while a consumer holds the ring, so a reader that opens one
+without `acquire` sees an idle ring forever. Each of them costs 128 KB of
+ring memory (256 KB for L16) while the daemon runs, whether or not anyone
+reads it.
 
 Call `acquire` when you start reading, `release` when you stop.
 `open` / `close` do **not** touch the demand counter.

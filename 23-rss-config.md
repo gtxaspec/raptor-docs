@@ -317,6 +317,36 @@ Audio input/output configuration for RAD.
 
 ---
 
+### `[audio2]`, `[audio3]`
+
+Optional extra encoder outputs on the same capture. Each section feeds
+the PCM RAD captures for `[audio]` to its own encoder and publishes it to
+a ring of the same name (`audio2`, `audio3`), so a consumer that needs
+another codec or bitrate (Opus for a live view next to AAC-LC for
+recording) reads it pre-encoded instead of transcoding on the camera.
+Sample rate, input and effects are shared with `[audio]`. Nothing
+happens unless a section sets `codec`.
+
+| Key | Type | Default | Description |
+|-----|------|---------|-------------|
+| `codec` | string | `none` | `none`, `pcmu`, `pcma`, `l16`, `aac`, `opus` (`pcmu`/`pcma` only when `[audio] sample_rate` is 8000) |
+| `bitrate` | int | codec default | Encoder bitrate for `aac`/`opus` (bps), read from this section, not `[audio]` |
+| `aac_profile` | string | as `[audio]` | AAC profile |
+| `opus_complexity` | int | as `[audio]` | Opus complexity |
+| `on_demand` | bool | `true` | Encode only while a consumer holds the ring (`rss_ring_acquire`); `false` encodes continuously |
+
+On-demand outputs restart from a fresh codec state on resume and dead
+readers are reaped every 10 s, so a consumer **must** `rss_ring_acquire`
+the ring or it never receives a frame (see the ring consumer guide).
+A failed extra output never stops `audio`. They follow `ai-disable` /
+`ai-enable` and `audio-restart`, and `status` / `config-show` list them as
+`"outputs":[{ring,codec,on_demand,running}]`.
+
+Memory: each extra ring is created with 32 slots and 128 KB of data
+(256 KB for `l16`), on top of the `audio` ring.
+
+---
+
 ### `[rtsp]`
 
 RTSP streaming server configuration. Shared by both RSD (compy-based)
