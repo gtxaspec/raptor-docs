@@ -403,12 +403,12 @@ this makes the whole day/night policy runtime-tunable; only the wiring
 
 | Command | Description |
 |---------|-------------|
-| `enable` | Enable recording (continuous + clips) |
+| `enable` | Enable recording (continuous + clips); in motion/both modes it also starts a clip |
 | `disable` | Disable all recording (closes active segments) |
-| `start` | Start motion clip (motion/both modes) |
+| `start` | Start motion clip (motion/both modes). Refused with the error `recording is off` while recording is not enabled: `[recording] enabled = false` and no `enable` since (rmr also runs for the timelapse alone) |
 | `stop` | Stop motion clip |
 | `pause` | Pause continuous recording; clips still start on events (parking) |
-| `resume` | Resume continuous recording |
+| `resume` | Resume continuous recording after a `pause`. Refused with `recording is off` while recording is not enabled, so it never undoes a `disable` |
 | `sign-status` | Provenance signing state + device key fingerprint |
 | `export-pubkey` | Ed25519 public key (hex) for `rverify -k` |
 | `timelapse-status` | Timelapse state, current file, frame and byte counts |
@@ -416,6 +416,10 @@ this makes the whole day/night policy runtime-tunable; only the wiring
 | `timelapse-disable` | Disable timelapse and close the current file |
 | `timelapse-set <key> <value>` | Set `interval` or `playback_fps` live (a rate change rotates the file) |
 | `timelapse-snap` | Capture one timelapse sample immediately |
+
+`raptorctl test-motion [sec]` sends `start`, waits, then `stop`, and exits
+1 when rmr refuses the `start`. On a camera that runs rmr for the timelapse
+alone, turn recording on first (`rmr enable`, or `[recording] enabled = true`).
 
 Timelapse files are all-intra MP4s sampled from the recording stream
 (`[timelapse]` config section): playback compresses real time by
@@ -427,7 +431,8 @@ unchanged.
 
 | Field | Meaning |
 |-------|---------|
-| `recording`, `clip` | Continuous recording on; event clip wanted |
+| `recording`, `clip` | Continuous recording on; event clip wanted. In `motion` mode `recording` is the clip's trigger: an event writes the clip only, no segment |
+| `enabled` | Recording is switched on: `[recording] enabled` at start, then `enable`/`disable`. False on a timelapse-only rmr, and `start`/`resume` are refused while it is |
 | `mode` | `continuous`, `motion` or `both` |
 | `file`, `frames`, `dropped`, `bytes`, `frames_lost` | The first stream's current segment path, frames and bytes written to it, frames dropped (ring overflow waits for a keyframe), and source frames that never reached a file (`src_seq` gaps) |
 | `sign`, `sei_timecode`, `gps`, `timelapse` | Signing on, SEI timecodes on, telematics ring attached, timelapse on |
