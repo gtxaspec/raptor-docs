@@ -1975,6 +1975,37 @@ init script, or start them manually. Each daemon checks its own
 `[section] enabled` flag and exits cleanly if disabled, so adding a
 line for an optional daemon is safe even when the feature is off.
 
+### 4.4 Environment and Hooks
+
+`S31raptor` reads two optional per-camera files; neither is part of
+`raptor.conf`.
+
+**`/etc/default/raptor`** is sourced when it exists, and every assignment
+in it is exported to the daemons. It carries settings the daemons take as
+environment rather than config (for example `RSS_SCL_RING_DIV` for the
+Infinity6C HAL), and `RAPTOR_HOOK_TIMEOUT` below.
+
+**`/etc/raptor.d/`** holds hooks: executables run as `<hook> stop` before
+any daemon is stopped, and as `<hook> start` once the whole stack is up, in
+name order. They are for processes outside the stack that call into the
+video pipeline and must be off it while rvd tears it down. On SigmaStar, a
+call into a destroyed ISP channel oopses the vendor MI module and leaves
+its device locked, so the next rvd hangs on opening it.
+
+Hooks run as root while `S31raptor` holds its lock, so a hook cannot be
+allowed to hang or to be replaced:
+
+| Rule | Behavior |
+|------|----------|
+| Timeout | A hook is killed (SIGKILL) after `RAPTOR_HOOK_TIMEOUT` seconds, default 10. A hung hook would otherwise block every start and stop. A killed or failing hook is reported and the next one runs. |
+| Ownership | A hook that is not root-owned, or is writable by group or others, is skipped and reported. If the directory itself is, no hook runs. Symlinks are judged by their target. |
+| Not a file | Anything that is not an executable regular file is ignored. |
+| Re-entry | A hook must not call `S31raptor`. The lock is inherited, so the call would run unlocked inside the run that started it; `S31RAPTOR_HOOK` is set in a hook's environment and `S31raptor` exits 1 when it sees it. |
+
+A hook receives only the verb as its argument. It must return promptly: a
+`start` hook that needs long-running work should start it in the
+background.
+
 ---
 
 ## 5. Crash Recovery
