@@ -376,6 +376,14 @@ and RSD-555 (live555-based). Both backends read from this section.
 | `out_buffer_size` | int | `-1` (auto) | live555 sink staging buffer (RSD-555 only). live555 silently truncates any access unit larger than this — every oversized keyframe loses its bottom rows — so the default sizes video sinks from that ring's frame bound (the encoder's stream buffer) and audio sinks small; an explicit value pins one size for every sink and warns when it sits below the bound |
 | `sei_timecode` | bool | `true` (sample conf ships `false`) | Send a MISB ST 0604 UTC timecode SEI with every video frame (RSD only; ~36 bytes/frame, spliced before the first VCL NAL; survives client-side `-c copy` recording) |
 
+A DESCRIBE for a video stream whose parameter sets (SPS/PPS/VPS) the
+reader has not cached yet, as right after rvd or rsd restarts, is parked
+for up to 2 s while the reader asks the encoder for an IDR, then answered
+with whatever is cached (`no parameter sets` is logged). Other clients,
+new connections and the control socket are served meanwhile: the wait
+does not hold rsd's event loop. Only an authenticated client can start
+the wait.
+
 **Endpoint aliases:**
 
 Custom URL aliases replace the default `/streamN` paths for each
@@ -510,7 +518,8 @@ runtime through `raptorctl ric set-threshold` / `set-trigger`, apply
 immediately with defined mid-regime semantics, and persist with
 `config save`. Only `gpio_*`, `adc_channel` and `enabled` are read once
 at startup — re-pinning a live ircut coil is a hardware hazard, not a
-tuning knob.
+tuning knob. The PWM keys (`pwm_*`) and `ir_levels` are read at startup
+too; `ir_step_gain` is live.
 
 | Key | Type | Default | Description |
 |-----|------|---------|-------------|
@@ -526,6 +535,13 @@ tuning knob.
 | `gpio_ircut_active_low` | bool | `false` | Single-pin ircut is driven inverted (a dual-pin pair expresses polarity by pin order instead: first = day, second = night) |
 | `gpio_irled_active_low` | bool | `false` | 850 bank lights on 0. The `_active_low` flags pair with pins configured manually here; a pin discovered from thingino.json (including its `{pin, active_low}` object form) carries its own polarity and overrides them |
 | `gpio_irled2_active_low` | bool | `false` | 940 bank lights on 0 |
+| `pwm_irled` | int | `-1` | 850nm bank on a PWM output instead of a pin: the channel on `pwmchip0` (no other chip can be named). `-1` = auto from `/etc/thingino.json` (a `gpio.ir850` object with a `pwm_channel` and no pin). Set together with `gpio_irled`, the channel is driven and the pin left alone (warned). `gpio_irled_active_low` does not apply: polarity is the pwmchip's own |
+| `pwm_irled2` | int | `-1` | 940nm bank PWM channel, same rules |
+| `pwm_irled_level` | int | `100` | 850 duty when lit, % of the period (1-100, clamped). Unset = `pwm_level` from `/etc/thingino.json`, else 100; an explicit value wins over the JSON |
+| `pwm_irled2_level` | int | `100` | 940 duty when lit, same rules |
+| `pwm_period_ns` | int | `50000` | PWM period of both banks in ns (100-1000000000, clamped). 20 kHz: a night exposure spans hundreds of periods so the picture does not band, and the switching is above hearing |
+| `ir_levels` | list | (empty) | PWM 850 bank only: IR brightness steps in % of the period, ascending, at most 8 (e.g. `10,20,40,70,100`); an entry out of 1-100 or not above the one before is dropped with a warning, and parsing stops at an entry it cannot read. Every night starts on the first step and climbs one while the IR-lit gain stays above `ir_step_gain` for `hysteresis_sec` polls, never down within a night; each climb re-arms the cooldown so the night baseline is sampled on the step the night settles on. Empty = the one level `pwm_irled_level`, which is also what a manual `ir850 on` always lights at |
+| `ir_step_gain` | int | `16000` | Total gain above which the ladder climbs to the next step (>= 0). Live via `raptorctl ric set-threshold ir_step_gain <n>` |
 | `ir850` | bool | `true` | Enable 850nm IR LED (visible glow, stronger illumination) |
 | `ir940` | bool | `false` | Enable 940nm IR LED (invisible, weaker illumination). Auto-enabled after pin discovery when 940 is the board's only bank and no `ir940` key is set; an explicit `false` wins |
 | `pulse_ms` | int | `100` | Dual-GPIO ircut coil pulse width in ms (1-1000). 10ms moved some filters intermittently; 100ms measures reliable, and board metadata (thingino.json delay_us) or an explicit setting still wins |
@@ -817,6 +833,39 @@ Motion detection for RMD (state machine) and RVD (IVS pipeline).
 | `num_classes` | int | `4` | Number of classes (must match model) |
 | `conf_threshold` | int | `40` | Confidence threshold (0-100%) |
 | `nms_threshold` | int | `50` | NMS threshold (0-100%) |
+| `detect_interval_ms` | int | `0` | Least time between the starts of two inferences on the standalone (JZDL) inference thread; frames that arrive sooner are released untouched, so the next inference runs on a fresh frame. `0` = every frame (a negative value is taken as 0). Lower it to cap the CPU that detection takes |
+
+---
+
+### `[track]`
+
+PTZ tracking in RMD: while `[motion]` is active with `algorithm = yolo`,
+the head is moved toward a detection through motors-daemon. One move at
+a time; boxes are read once the head has stopped. Off by default.
+A value outside its range is held to it with a warning.
+
+| Key | Type | Default | Description |
+|-----|------|---------|-------------|
+| `enabled` | bool | `false` | Enable tracking |
+| `shadow` | bool | `false` | Log the moves without sending them |
+| `classes` | string | (empty) | Class ids to follow, e.g. `0` or `0,2`; empty = any |
+| `min_confidence` | int | `40` | Least confidence of a followed box (0-100%) |
+| `deadzone_pct` | int | `15` | No pan while the aim point is this close to the centre (0-100) |
+| `deadzone_y_pct` | int | `deadzone_pct` | No tilt while it is this close (0-100) |
+| `aim_y_pct` | int | `50` | Aim point down the box, % of its height (0-100) |
+| `steps_x_per_frame` | int | `0` | Pan steps that move the view one frame width (0 = no pan, max 10000) |
+| `steps_y_per_frame` | int | `0` | Tilt steps that move the view one frame height (0 = no tilt, max 10000) |
+| `gain_pct` | int | `80` | Share of the error corrected by one move (0-100) |
+| `max_steps_x` | int | `0` | Largest single pan move (0-10000); `0` = the range motors-daemon reports, else 10000. A smaller reported range caps it too; the range is asked once motors-daemon answers and retried every 5 s while it does not |
+| `max_steps_y` | int | `0` | Same for tilt |
+| `settle_ms` | int | `1000` | Ignore results stamped sooner than this after the head stops, including after it returns home (0-60000) |
+| `average` | int | `1` | Results since the last stop averaged into one move (1-32) |
+| `speed` | int | `0` | Motor speed, `0` = the head's own |
+| `lost_sec` | int | `5` | Forget the target after this long unseen (0-86400) |
+| `home_on_idle` | bool | `true` | Go back when motion ends; a re-trigger waits for the head to stop before it tracks again |
+| `invert_x` | bool | `false` | Invert the pan direction |
+| `invert_y` | bool | `false` | Invert the tilt direction |
+| `motors_socket` | string | `/dev/md` | motors-daemon's socket |
 
 ---
 

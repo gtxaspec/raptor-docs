@@ -309,6 +309,13 @@ sinks. Multiple consumers can attach to the same ring simultaneously.
   protocol library). Epoll-based event loop. No HAL dependency.
 - **Protocol**: Standard RTSP 1.0 (DESCRIBE/SETUP/PLAY/TEARDOWN). TCP
   interleaved and UDP transport. Audio track included when RAD is running.
+  A DESCRIBE that arrives before the reader has the stream's parameter
+  sets (just after rvd or rsd restarts) is parked, not answered: the
+  reader asks the encoder for an IDR and the request is retried on the
+  event loop's 5 ms ticks until the sets are cached or 2 s pass, then
+  the SDP goes out with whatever is cached. The wait never blocks the
+  loop, so other clients, accepts and the control socket keep being
+  served, and it starts only after authentication.
 - **Endpoints**: Default mount points: `/stream0` or `/main` (main stream),
   `/stream1` or `/sub` (sub stream), `/` (root, maps to main). Custom
   exclusive endpoints configurable via `endpoint_main` and `endpoint_sub`
@@ -943,6 +950,17 @@ These daemons control hardware peripherals and do not process frame data.
   the boot rate, and the recovery re-assert re-applies it.
 - **GPIO support**: Single GPIO (pin toggles high/low) or dual GPIO
   (motor driver with 100ms pulse). IR LED enable/disable.
+- **PWM IR banks**: a bank wired to a PWM output instead of a pin
+  (`pwm_irled`/`pwm_irled2`, or a `gpio.ir850` object with a
+  `pwm_channel` in `/etc/thingino.json`) is driven through `pwmchip0`:
+  lit at `pwm_irled_level` percent of `pwm_period_ns`, dark at duty 0
+  with the channel left enabled. A failed duty write fails a manual
+  `ir850`/`ir940` command.
+- **IR level ladder**: with `ir_levels` on a PWM 850 bank, each night
+  starts on the lowest step and climbs one step while the IR-lit gain
+  stays above `ir_step_gain` for `hysteresis_sec` polls, never down
+  within a night, so the least IR that does the job is used. A climb
+  re-arms the cooldown so the night baseline is taken on the new step.
 - **Algorithm**: Total gain threshold with configurable hysteresis
   debounce (consecutive seconds above/below threshold before switching).
 - **IPC**: Polls RVD control socket every 1s for exposure data. Receives
