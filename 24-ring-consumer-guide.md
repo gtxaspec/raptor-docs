@@ -21,6 +21,7 @@ Ring buffers live in `/dev/shm/` with the prefix `rss_ring_`. The
 | `s1_main` | RVD | Sensor 1 main (multi-sensor only) |
 | `s1_sub` | RVD | Sensor 1 sub (multi-sensor only) |
 | `s1_jpeg0` | RVD | Sensor 1 JPEG (multi-sensor only) |
+| `stream2` | RVD | Optional extra video stream (`[stream2]`; `ring` renames it, `s1_` prefix on sensor 1). On demand, see below |
 | `speaker` | RWD | Backchannel audio (written by WebRTC clients) |
 
 RFS (file source) creates the same ring names when acting as the
@@ -263,6 +264,14 @@ reads it.
 
 Call `acquire` when you start reading, `release` when you stop.
 `open` / `close` do **not** touch the demand counter.
+
+An extra video stream (`[streamN]`, N >= 2; see
+[27 - Multi-Sensor](27-multi-sensor.md#extra-streams)) is on demand by
+default: its encoder runs only while the ring has an acquired reader, and
+stops `linger` seconds (default 5) after the last one releases. The first
+frame an acquiring reader gets is an IDR. Its ring header's `stream_id` is its
+stream index, which moves if an extra stream before it was dropped:
+find it by ring name, which `raptorctl rvd status` lists.
 
 A long-lived consumer that forgets this fails subtly, not loudly:
 the producer sees zero demand and never encodes, the consumer sees

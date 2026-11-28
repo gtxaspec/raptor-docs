@@ -145,11 +145,15 @@ insmod sensor_sc2336ps1_t23.ko    # slave
 
 ### Framesource Channel Mapping
 
-| Sensor | Main | Sub | Extension |
-|--------|------|-----|-----------|
+| Sensor | Main | Sub | Extra (optional) |
+|--------|------|-----|------------------|
 | 0 | FS ch 0 | FS ch 1 | FS ch 2 |
 | 1 | FS ch 3 | FS ch 4 | FS ch 5 |
 | 2 | FS ch 6 | FS ch 7 | FS ch 8 |
+
+The third slot of each sensor (`RVD_FS_PER_SENSOR` = 3 slots a sensor) can
+carry an optional extra video stream, described under
+[Extra Streams](#extra-streams) below.
 
 ### Encoder Groups
 
@@ -168,11 +172,62 @@ Encoder groups are assigned sequentially across sensors:
 | 2 | `s2_main` | `s2_sub` | `s2_jpeg0`, `s2_jpeg1` |
 
 Sensor 0 ring names are identical to single-sensor — no consumer changes
-needed for existing single-sensor deployments.
+needed for existing single-sensor deployments. An extra stream publishes the
+ring named by its `ring` key (default `stream2`; `s1_` or `s2_` is added in
+front on sensors 1 and 2).
 
 Slots 1 and 2 can also be filled by an external camera through RCD
 (an EthCam rear module on a dashcam, for example): same ring names, same
 consumers. See [31 - External Cameras](31-external-cameras.md).
+
+### Extra Streams
+
+Each sensor's third framesource slot can carry one more H.264/H.265 stream
+(for example a 720p live view between main and sub). It is off unless its
+section sets `enabled = true`: `[stream2]` for sensor 0,
+`[sensor1_stream2]` for sensor 1, `[sensor2_stream2]` for sensor 2.
+
+```ini
+[stream2]
+enabled = true
+ring = stream2          # ring name: a-z, 0-9, _; not main, sub, jpeg*, audio*,
+                        # sN*, or one another extra stream uses
+on_demand = true        # encode only while a consumer holds the ring
+linger = 5              # seconds to keep encoding after the last reader leaves
+width = 1280            # default: main's aspect, at most 1280 wide
+height = 720
+bitrate = 1500000
+osd_enabled = false     # an OSD needs a spare OSD group (T31: 2, T41: 4,
+                        # shared with main/sub)
+```
+
+The other `[streamN]` encoder keys (`codec`, `fps`, `gop`, `rc_mode`, ...)
+apply too; the frame rate defaults to main's, not the sensor's.
+
+- **rmem.** An extra stream costs framesource buffers and an encoder. They
+  are built after every base channel (main, sub, JPEG) holds its buffers, so
+  a stream that does not fit is dropped with a warning and the rest run as
+  before; main is never the one to go without. Rebuilding a base stream
+  (`stream-restart`, `set-resolution`, `set-codec`, `osd-restart`, the
+  `set-jpeg-quality` recreate) steps the extras aside and attaches them
+  again after, so one that no longer fits is lost until the next attach.
+- **On demand.** The encoder starts when the ring has a reader that called
+  `rss_ring_acquire()` (see [24 - Ring Consumer Guide](24-ring-consumer-guide.md)),
+  asks for an IDR when it starts, and stops `linger` seconds after the last
+  reader leaves. A reader that comes back within the linger gets a keyframe
+  at once. Privacy has no OSD cover on an extra stream without an OSD group:
+  it stops the encoder instead.
+- **Runtime changes.** `set-bitrate`, `set-resolution` (never larger than
+  the sensor's main) and `set-codec` work on an extra stream; a rebuild that
+  does not fit puts the old settings back and answers an error.
+- **Finding it.** An extra stream is appended after the JPEG channels, so
+  base stream indices do not move, but its own index (and the ring's
+  `stream_id`) follows the extras attached before it. `raptorctl rvd status`
+  lists `ring`, `section` and `on_demand` per video stream: find an extra
+  stream by its ring name.
+- **Consumers.** rsd, rhd and rwd serve only main, sub and JPEG; an extra
+  ring is for a consumer that opens it by name (`[recording] streams` in
+  rmr takes ring names, an external reader uses `rss_ring_open()`).
 
 ### RTSP Endpoints
 
