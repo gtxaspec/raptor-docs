@@ -402,9 +402,9 @@ link time without the Ingenic SDK libs. Compilation succeeding
 
 Builds all 14 daemons + tools for the host (x86_64 or arm64) with a mock
 HAL (`tests/mock_hal.c`). Output goes to `asan-out/`. RVD and RAD use the
-mock HAL; all other daemons build natively (no HAL dependency). On
-non-x86 hosts libhelix-aac takes its generic C path and faac's SSE file
-is left out.
+mock HAL; all other daemons build natively (no HAL dependency). faac
+(libfaac + libfaad3) is built with meson, so the same script serves either
+architecture.
 
 A test host needs `/var/run/rss` to exist and be writable by the user
 running the suites (the daemons put their control sockets and pid files

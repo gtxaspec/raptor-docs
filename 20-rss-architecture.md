@@ -237,7 +237,8 @@ ring buffers. Exactly one instance of each runs per camera.
   for output. Optionally enables NS/HPF/AGC/AEC audio effects via HAL.
   All SDK access goes through the HAL vtable.
 - **Codecs**: PCMU/PCMA (G.711), L16 (uncompressed PCM), AAC-LC (via
-  faac, compile with `AAC=1`), Opus (via libopus, compile with `OPUS=1`).
+  faac 3.0 with PNS and TNS on, compile with `AAC=1`; the decoders use the
+  libfaad3 that ships with it), Opus (via libopus, compile with `OPUS=1`).
 - **Audio effects**: Noise suppression, high-pass filter, AGC, and AEC
   via `libaudioProcess.so`. Compile-time flag `AUDIO_EFFECTS=1`. Runtime
   toggle via `raptorctl rad set-ns/set-hpf/set-agc/set-aec`.
@@ -338,7 +339,7 @@ sinks. Multiple consumers can attach to the same ring simultaneously.
   `rsd_backchannel.c` dispatches on the RTP payload type — mid-stream
   switches included. Everything decodes to PCM16 mono 16 kHz in the
   speaker SHM ring (G.711 sample-doubled, opus via libopus at the ring
-  rate, AAC via the helix decoder in raw-block mode pinned to the
+  rate, AAC via libfaad3 in raw-block mode pinned to the
   advertised `config`, with fragmented-AU reassembly); payload types
   outside the offer are counted and dropped, never published raw. RAD's
   AO thread plays the ring through the hardware speaker. Works over TCP
@@ -1272,7 +1273,7 @@ Pipeline commands:
   - `rac ao-volume <val>` -- set speaker volume
   - `rac ao-gain <val>` -- set speaker gain
 - **Playback codecs**: Raw PCM16 LE (passthrough), MP3 (libhelix-mp3,
-  compile with `MP3=1`), AAC/ADTS (libhelix-aac, `AAC=1`), Opus/Ogg
+  compile with `MP3=1`), AAC/ADTS (libfaad3, `AAC=1`), Opus/Ogg
   (libopus, `OPUS=1`). Auto-detects format from file extension or magic
   bytes. Stereo downmixed to mono. Sample rate resampling via linear
   interpolation (MP3/AAC) or native Opus decoder rate selection.

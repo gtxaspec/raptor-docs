@@ -221,7 +221,7 @@ make distclean
 
 | Flag | Effect |
 |------|--------|
-| `AAC=1` | Enable AAC encode/decode (links libfaac + libhelix-aac) |
+| `AAC=1` | Enable AAC encode/decode (links libfaac + libfaad3, both built from FAAC 3.0.1) |
 | `OPUS=1` | Enable Opus codec (links libopus) |
 | `MP3=1` | Enable MP3 decode (links libhelix-mp3) |
 | `TLS=1` | Enable RTSPS (adds `-DCOMPY_HAS_TLS`, links mbedTLS) |
@@ -366,7 +366,7 @@ THINGINO_RAPTOR_DEPENDENCIES += thingino-raptor-hal thingino-raptor-ipc thingino
 # Feature flags passed through to make
 ifeq ($(BR2_PACKAGE_THINGINO_RAPTOR_AAC),y)
 THINGINO_RAPTOR_MAKE_OPTS += AAC=1
-THINGINO_RAPTOR_DEPENDENCIES += faac libhelix-aac
+THINGINO_RAPTOR_DEPENDENCIES += faac
 endif
 
 ifeq ($(BR2_PACKAGE_THINGINO_RAPTOR_OPUS),y)
@@ -403,8 +403,9 @@ endef
 ## 4. ASAN Debug Build (x86 or arm64)
 
 `build-asan.sh` builds all daemons natively on the host (x86_64 or arm64)
-with AddressSanitizer and UndefinedBehaviorSanitizer. On non-x86 hosts
-libhelix-aac takes its generic C path and faac's SSE file is left out. RVD and RAD use a mock HAL
+with AddressSanitizer and UndefinedBehaviorSanitizer. faac (libfaac +
+libfaad3) is built with meson, so the same script works on either host
+architecture. RVD and RAD use a mock HAL
 (`tests/mock_hal.c`) that stubs all IMP SDK calls. All other daemons
 build without HAL.
 
@@ -454,8 +455,8 @@ cd asan-out/
 | libschrift | ROD | TrueType font rendering for OSD text | Yes for ROD |
 | compy | RSD | RTSP protocol, RTP transport, SDP, auth | Yes for RSD |
 | mbedTLS | RSD (optional) | TLS for RTSPS | Only if TLS=1 |
-| libfaac | RAD (optional) | AAC-LC encoding | Only if AAC=1 |
-| libhelix-aac | RAD, RSD (optional) | AAC decoding (playback + backchannel) | Only if AAC=1 |
+| libfaac | RAD, RSP (optional) | AAC-LC encoding | Only if AAC=1 |
+| libfaad3 | RSD, RSP, RWD, RAC (optional) | AAC decoding (backchannel, transcode, playback); ships with FAAC 3.0 | Only if AAC=1 |
 | libopus | RAD (optional) | Opus encoding | Only if OPUS=1 |
 | libhelix-mp3 | RAD (optional) | MP3 decoding (backchannel) | Only if MP3=1 |
 | ingenic-uclibc | all daemons | uclibc shim for vendor SDK compat | Yes (uclibc toolchain) |
