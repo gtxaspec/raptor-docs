@@ -2000,7 +2000,7 @@ allowed to hang or to be replaced:
 | Timeout | A hook is killed (SIGKILL) after `RAPTOR_HOOK_TIMEOUT` seconds, default 10. A hung hook would otherwise block every start and stop. A killed or failing hook is reported and the next one runs. |
 | Ownership | A hook that is not root-owned, or is writable by group or others, is skipped and reported. If the directory itself is, no hook runs. Symlinks are judged by their target. |
 | Not a file | Anything that is not an executable regular file is ignored. |
-| Re-entry | A hook must not call `S31raptor`. The lock is inherited, so the call would run unlocked inside the run that started it; `S31RAPTOR_HOOK` is set in a hook's environment and `S31raptor` exits 1 when it sees it. |
+| Re-entry | A hook must not call `S31raptor`. It inherits the lock, so the call is not blocked: it runs unlocked inside the run that started it and runs the hooks again, recursing until the timeout. `S31RAPTOR_HOOK` is set in a hook's environment and `S31raptor` exits 1 when it sees it. |
 
 A hook receives only the verb as its argument. It must return promptly: a
 `start` hook that needs long-running work should start it in the
