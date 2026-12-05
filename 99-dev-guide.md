@@ -96,11 +96,10 @@ manifest. Activate once per clone -- `git config core.hooksPath
 tools/conformity/hooks` inside raptor, or
 `../raptor/tools/conformity/hooks` from any sibling -- and commits
 get diff-scoped format, the hand-written-JSON gate and lab-address
-refusal at staging time, trailer rejection at message time, and the
+refusal at staging time, and the
 exact CI range checks at push time, so a push that passes locally
 cannot fail those CI gates. Hooks are the committer's safety net;
-CI remains the enforcement for everyone. Commit messages carry no
-trailers: no Signed-off-by, no co-authors, no review tags.
+CI remains the enforcement for everyone.
 
 ### Rules
 
@@ -558,9 +557,9 @@ sanitizer warnings or test failures.
   `rvd: add stream-stop and stream-start IPC commands`
 - **Prefix with the component:** `rvd:`, `rad:`, `raptorctl:`,
   `hal:`, `rsd:`, `build:`, `tests:`, etc.
-- **No signatures, no trailers.** No `Co-Authored-By`, no
-  `Signed-off-by`, nothing after the message body. External PRs are
-  landed with the author preserved and any trailer stripped.
+- **Trailers are accepted** (`Signed-off-by`, `Co-Authored-By`,
+  `Change-Id`, review tags). External PRs are landed with the author
+  preserved.
 - **Don't push without explicit instruction.** Build and test
   locally first. Confirm with the maintainer before pushing.
 - **Don't create releases** without explicit instruction.
