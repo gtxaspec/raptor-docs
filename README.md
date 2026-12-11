@@ -40,5 +40,6 @@ Architecture docs, design notes, SDK reference, and API documentation for the
 - [31 - External Cameras](31-external-cameras.md) - RCD, the driver model, Novatek EthCam protocol and firmware
 
 ### Development
+- [32 - NN Pipeline](32-nn-pipeline-design.md) - rvd frame ring, rai, engines, model trust
 - [99 - Dev Guide](99-dev-guide.md) - Development workflow and conventions
 - [Contributing](CONTRIBUTING.md) - What a pull request must carry, and what gets declined
