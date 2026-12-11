@@ -553,6 +553,9 @@ sanitizer warnings or test failures.
 
 ## 7. Commit and Push Guidelines
 
+What an external pull request must carry is summarized in
+[CONTRIBUTING.md](CONTRIBUTING.md).
+
 - **Commit messages are concise and imperative.** Example:
   `rvd: add stream-stop and stream-start IPC commands`
 - **Prefix with the component:** `rvd:`, `rad:`, `raptorctl:`,
