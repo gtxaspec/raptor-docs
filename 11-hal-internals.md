@@ -448,13 +448,17 @@ int hal_isp_set_brightness(int vi_num, unsigned char val) {
 #endif
 }
 
-int hal_isp_get_brightness(int vi_num, unsigned char *val) {
+int hal_isp_get_brightness(int vi_num, int *val) {
+    unsigned char v = 0;
+    int ret;
 #if defined(PLATFORM_T32) || defined(PLATFORM_T40) || defined(PLATFORM_T41)
-    return IMP_ISP_Tuning_GetBrightness((IMPVI_NUM)vi_num, val);
+    ret = IMP_ISP_Tuning_GetBrightness((IMPVI_NUM)vi_num, &v);
 #else
     (void)vi_num;
-    return IMP_ISP_Tuning_GetBrightness(val);
+    ret = IMP_ISP_Tuning_GetBrightness(&v);
 #endif
+    *val = v;   /* the getters write an int: RSS_ISP_AUTO does not fit a byte */
+    return ret;
 }
 ```
 

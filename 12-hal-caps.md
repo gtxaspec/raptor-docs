@@ -831,3 +831,66 @@ For convenience, the complete boolean matrix in a single table. Y = true, - = fa
 | max_osd_regions | 8 | 8 | 16 | 8 | 8 | 16 | 16 | 16 |
 | max_osd_groups | 2 | 2 | 2 | 2 | 2 | 2 | 4 | 4 |
 | max_isp_osd_regions | 0 | 0 | 8 | 0 | 0 | 8 | 8 | 8 |
+
+---
+
+## 6. ISP Knob Caps
+
+`rss_hal_caps_t` says which ISP functions a SoC has. Each image knob also
+publishes its own caps through `isp_get_knob_caps()`: its range in the
+hardware's own units, its neutral, whether it has an auto mode, whether its
+module is on, and whether the tuning overrides it (`rss_isp_knob_t`,
+[10-hal-api.md](10-hal-api.md#221-isp-knob-caps)). A knob has caps exactly
+where its setter can set it, so the caps follow each setter's platform guard
+and the `rss_hal_caps_t` flag it checks. A knob without caps answers
+`RSS_ERR_NOTSUP`.
+
+### 6.1 Which knobs have caps (Ingenic)
+
+Y = caps published (the setter takes a value), - = `RSS_ERR_NOTSUP`.
+
+| Knob | T10 | T20 | T21 | T23 | T30 | T31 | T32 | T33 | T40 | T41 |
+|---|:---:|:---:|:---:|:---:|:---:|:---:|:---:|:---:|:---:|:---:|
+| `brightness` | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y |
+| `contrast` | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y |
+| `saturation` | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y |
+| `sharpness` | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y |
+| `hue` | - | - | - | Y | - | Y | Y | Y | Y | Y |
+| `sinter` | Y | Y | Y | Y | Y | Y | - | - | - | - |
+| `temper` | Y | Y | Y | Y | Y | Y | - | - | - | - |
+| `highlight_depress` | Y | Y | Y | Y | Y | Y | - | - | - | - |
+| `drc_strength` | - | - | Y | Y | - | Y | - | - | - | - |
+| `dpc_strength` | - | - | - | Y | - | Y | - | - | - | - |
+| `defog_strength` | - | - | - | Y | - | Y | - | - | - | - |
+| `backlight_comp` | - | - | - | Y | - | Y | - | - | - | - |
+| `ae_comp` | - | - | - | - | - | - | - | - | - | - |
+| **Knobs with caps** | 7 | 7 | 8 | 12 | 7 | 12 | 5 | 5 | 5 | 5 |
+
+`ae_comp` publishes no caps on any Ingenic platform:
+`IMP_ISP_Tuning_SetAeComp` takes a bare int with no documented bound, so the
+HAL publishes no range for it rather than a guessed one.
+
+### 6.2 The Ingenic values
+
+| Knob | `min` | `max` | `neutral` | `has_auto` | `enabled` | `overridden` |
+|---|---:|---:|---:|:---:|:---:|:---:|
+| `brightness`, `contrast`, `saturation`, `sharpness`, `hue` | 0 | 255 | 128 | - | Y | - |
+| `sinter`, `temper`, `dpc_strength`, `drc_strength`, `defog_strength` | 0 | 255 | 128 | - | Y | - |
+| `highlight_depress` | 0 | 255 | 0 | - | Y | - |
+| `backlight_comp` | 0 | 10 | 0 | - | Y | - |
+
+- **Units:** IMP's own, so a value means what it meant before the caps
+  existed.
+- **No auto:** IMP has no auto/manual mode on these modules; every setter
+  refuses `RSS_ISP_AUTO` with `RSS_ERR_INVAL`.
+- **`enabled`** is true on every row (IMP has no per-module enable a tuning
+  can clear), and **`overridden`** false (nothing overrides an IMP knob).
+- **`backlight_comp`** is 0..10, the vendor's documented range. The setter
+  itself does not enforce it.
+
+### 6.3 Other backends
+
+- **Novatek:** no caps yet. Its `isp_get_knob_caps` is NULL, so every knob
+  answers `RSS_ERR_NOTSUP`, and rvd starts and sets its knobs as before.
+- **v4l2 (`V4L2_OPENIMP`):** takes IMP's ops table, the caps above
+  included.

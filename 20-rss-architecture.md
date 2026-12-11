@@ -1205,17 +1205,17 @@ Pipeline commands:
 
 | Command | Description |
 |---------|-------------|
-| `set-brightness <val>` | ISP brightness (0-255) |
-| `set-contrast <val>` | ISP contrast (0-255) |
-| `set-saturation <val>` | ISP saturation (0-255) |
-| `set-sharpness <val>` | ISP sharpness (0-255) |
-| `set-hue <val>` | ISP hue (0-255) |
-| `set-sinter <val>` | Spatial NR (0-255) |
-| `set-temper <val>` | Temporal NR (0-255) |
+| `set-brightness <val>` | ISP brightness (camera units, or `auto`) |
+| `set-contrast <val>` | ISP contrast (camera units, or `auto`) |
+| `set-saturation <val>` | ISP saturation (camera units, or `auto`) |
+| `set-sharpness <val>` | ISP sharpness (camera units, or `auto`) |
+| `set-hue <val>` | ISP hue (camera units, or `auto`) |
+| `set-sinter <val>` | Spatial NR (camera units, or `auto`) |
+| `set-temper <val>` | Temporal NR (camera units, or `auto`) |
 | `set-hflip <0\|1>` | Horizontal flip |
 | `set-vflip <0\|1>` | Vertical flip |
 | `set-antiflicker <0\|1\|2>` | Off/50Hz/60Hz |
-| `set-ae-comp <val>` | AE compensation |
+| `set-ae-comp <val>` | AE compensation (camera units, or `auto`) |
 | `set-max-again <val>` | Max analog gain |
 | `set-max-dgain <val>` | Max digital gain |
 | `set-defog <0\|1>` | Defog enable |
