@@ -416,10 +416,12 @@ with `d /run/rss 1777 root root -`.
 **Full suite (recommended):**
 
 ```sh
-./tests/test-all.sh                   # quick pass (~2 min)
+./tests/test-all.sh                   # every group in sequence
 ./tests/test-all.sh --soak 300        # with 5-min leak soak
 ./tests/test-all.sh --tsan            # ThreadSanitizer mode
 ./tests/test-all.sh --tsan --soak 300 # full TSAN + soak
+./tests/test-all.sh --group ric       # one group (see CI below)
+./tests/test-all.sh --list            # the groups and their stages
 ```
 
 Runs all four stages: build, unit tests, integration tests,
@@ -501,12 +503,31 @@ race both hid for weeks. If you are ever unsure what you are testing,
 
 GitHub Actions (`tests.yml`, manual dispatch):
 
-- **asan job**: full suite + 5-min soak under AddressSanitizer
-- **tsan job**: full suite + 5-min soak under ThreadSanitizer
+one job per sanitizer (ASan, TSan) and test group, twelve in all, on
+separate runners, `fail-fast: false`. Each builds from scratch and runs
+`test-all.sh [--tsan] --group <group> --soak 300`; failure logs are
+uploaded per job (`<san>-<group>-logs`).
 
-Both jobs build from scratch, run 287 unit tests + 142 integration
-checks + lifecycle soak (concurrent clients, ring reconnect, clean
-shutdown). Logs are uploaded as artifacts on failure.
+| Group | Stages |
+|---|---|
+| `core` | sibling repo tests, unit tests, integration tests |
+| `ric` | ric behavior suite |
+| `media` | rac beep, rcd external cameras, rmr front + rear recording |
+| `security` | rsd, rwd and rhd suites, S31raptor hooks |
+| `stress` | pre-auth parser fuzzers, net fallback |
+| `soak` | leak/race check with the 300 s soak |
+
+`STAGE_GROUPS` in `test-all.sh` is the one table both the run and
+`--list` read; the script refuses to start when a stage is in no group
+or in two. Every group runs the JSON gate and the build first. Without
+`--group`, `test-all.sh` runs every group in sequence, as before: run
+groups side by side only on separate machines, since on one host they
+share rings, sockets and ports.
+
+The leak/race check fails a run that stops before its last phase:
+until that check existed, a failed WHIP request in phase 1 ended the
+script under `set -e` and the exit trap reported a pass, so the later
+phases and the soak never ran in CI.
 
 A separate **Format** workflow runs on every pull request and push
 to main: `git-clang-format` (pinned to clang-format-19) judges only
