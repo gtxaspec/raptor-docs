@@ -841,11 +841,26 @@ Motion detection for RMD (state machine) and RVD (IVS pipeline).
 
 | Key | Type | Default | Description |
 |-----|------|---------|-------------|
-| `model` | string | `/usr/share/models/magik_model_yolov5.bin` | Model path |
+| `model` | string | `/usr/share/models/magik_model_yolov5.bin` | Model path; a file name alone is `/usr/share/models/<name>`. A card is searched for it only with `[rai] model_search` |
+| `model_sha256` | string | (unset) | The model's SHA-256, 64 hex digits (`sha256sum`). When set, only a copy that matches loads, wherever it is: the configured file first, then (with `[rai] model_search = card`) a card's. A model found on a card loads only with it, or with `[rai] model_search = card-any` |
 | `num_classes` | int | `4` | Number of classes (must match model) |
 | `conf_threshold` | int | `40` | Confidence threshold (0-100%) |
 | `nms_threshold` | int | `50` | NMS threshold (0-100%) |
 | `detect_interval_ms` | int | `0` | Least time between the starts of two inferences on the standalone (JZDL) inference thread; frames that arrive sooner are released untouched, so the next inference runs on a fresh frame. `0` = every frame (a negative value is taken as 0). Lower it to cap the CPU that detection takes |
+
+---
+
+### `[rai]`
+
+The NN daemon's own keys ([32-nn-pipeline-design.md](32-nn-pipeline-design.md) §6). `model_search`
+is read by every detector that loads the `[motion]` model, rvd's `yolo` included.
+
+| Key | Type | Default | Description |
+|-----|------|---------|-------------|
+| `model_search` | string | `image` | Where a model that is not at its `[motion] model` path is looked for. `image`: nowhere, the path only. `card`: a file of its name in a `models` folder on a card or any other mount in `/mnt` (`/mnt/*/models`; a regular file, not a symlink, of at most 64 MiB), loaded only if its SHA-256 is `[motion] model_sha256`. `card-any`: a card's file loads unchecked, with a warning at every load. Any other value is logged and searches no card |
+
+Every engine parses the model binary as root, the vendor engines with a closed
+parser, so a model on removable media is untrusted input (§5).
 
 ---
 
