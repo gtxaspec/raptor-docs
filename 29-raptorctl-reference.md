@@ -200,7 +200,7 @@ T20 through T31.
 | Command | Description |
 |---------|-------------|
 | `get-isp` | All ISP settings as JSON |
-| `get-wb` | White balance mode and gains |
+| `get-wb` | White balance mode and gains; `not supported` when the HAL has no white balance, `get-wb failed` when its read fails |
 | `get-rgb-coefft` | AWB RGB channel offsets (~1024 neutral); on the T41 this is what manual WB writes |
 | `set-rgb-coefft <r> <g> <b>` | Set those offsets directly |
 | `get-exposure` | Current exposure (gain, luma, EV, WB gains) |
