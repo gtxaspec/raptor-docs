@@ -98,6 +98,11 @@ day). A covered lens settles into stable night with a rare re-check
 instead of blinking, and an uncovered scene passes verification on
 the next attempt and holds.
 
+A day called by an ambient probe ends that probe as it switches. Day
+verification runs in the cooldown, before any later poll; a probe left
+running through a reverted day would read the IR-lit scene as if the
+LEDs were off once the lockout ended, and call day on their light.
+
 Example with 25% threshold:
 - Night mode, dark, IR on: gain=16143 > 4036 → stays night ✓
 - Night mode, lights on: gain=1953 < 4036 → triggers day ✓
@@ -113,6 +118,86 @@ end. While the baseline is at the floor, the ambient probe runs every
 `probe_blind_sec` (default 300; `probe_recheck_sec` wins when set),
 logged once on entry. Raising the baseline on a darker reading keeps
 the higher EV, so the floor check sees the real baseline.
+
+### A probe's day that failed
+
+The probe reads the night table with the IR off, and the day table,
+with the filter back in, can read the same room much darker. On a T41
+under a screen's light (Wyze Cam v4: T41NQ, OS04D10) the probe saw
+luma 32 at gain 5.9x, under the profile's `night_gain` (40.5x, 10373),
+and called day; the day table read gain 94x, and verification
+reverted it. Nothing
+changed between attempts, so the camera switched and reverted every
+few minutes all night, two IR-cut moves and two IR blinks each time.
+
+After a probe's day fails (verification, or a night inside its trial),
+ric keeps what that probe read. A later probe switches to day only on
+a room clearly brighter than that:
+
+- EV under 70% of the kept EV;
+- where EV is not reported, gain x exposure time under 70% of the
+  kept one, or luma over the inverse ratio. AE holds luma at its
+  target, so luma shows more light only once AE is out of range. On
+  SigmaStar Infinity6C, which reports no EV, a camera whose first day
+  at dawn failed stayed in night in full daylight under a luma-only
+  test; with gain x exposure, an outdoor GC4653 camera's failed day at
+  luma 77 was followed by a day that held at luma 82, its gain down
+  from 4.5x to 2.8x.
+
+Each further failure replaces the kept reading, so a slow dawn through
+the ambiguous band costs a bounded number of attempts. The reading
+binds for `probe_reject_sec` (default 7200; 0 keeps none), and a day
+that holds, a forced mode or a trigger change drops it at once.
+
+A reading taken at the AE floor, in the metric the test compares, is
+not kept: EV 1 where EV is reported, else gain 1x, else (luma alone) a
+luma no 8-bit luma can beat by the margin. A day that failed there
+came from a transient (headlights, a lamp switched on and off), and
+nothing could ever read brighter: kept, it would hold night through
+the day on a camera whose only way back is the probe (a T20-class gain
+floor, the IR-washed baseline above, a T41 whose night gain readback
+is latched dead). For the same reason a probe reading at the floor
+counts as brighter than any kept reading.
+
+What remains is a kept reading just over the floor and a daylight
+that reads within 30% of it without reaching the floor: that waits
+for `probe_reject_sec`. A day counts as a probe's only once the probe
+has read the room, so a ratio day that completes on the poll a
+recheck starts its probe keeps nothing.
+
+```text
+INFO  the probe's day failed; for 7200s a probe needs a room brighter than ev E gx G luma L to switch
+INFO  the probe's day failed on a reading at the AE floor (ev E gain N luma L): a transient, not kept
+INFO  the failed probe-day's reading expired after 7200s; a probe's own reading decides again
+INFO  probe found the room no brighter than the failed day's; IR restored, next probe in 60s
+DEBUG probe: ev E gx G luma L is no brighter than the failed day's ev E gx G luma L
+```
+
+`gx` is total gain x exposure time in microseconds, 0 where either is
+not reported; `ev` is 0 where EV is not reported.
+
+### Recheck backoff
+
+While a failed probe-day's reading binds, the interval recheck
+(`probe_recheck_sec`, or `probe_blind_sec` at the AE floor) doubles its
+wait at the failure and at each recheck that finds the room no
+brighter, up to 4x. Without a failed day the interval is unchanged.
+When the reading expires or is dropped, the wait returns to the
+interval, a countdown already running included.
+
+The bound is the worst-case dawn after one failure, for a dawn that
+reads clearly brighter than the failed day (or reaches the AE floor):
+daylight that comes just after a dark recheck waits 4x the interval
+for the next one, then a few polls for the probe itself (AE settling
+without the IR, hysteresis). With `probe_blind_sec` at its default
+300 s that is 20 minutes, against 5 without a failed day. A dawn that
+reads neither waits for the kept reading to expire, as above. A dip under `probe_gain_pct` still probes after
+`probe_holdoff_sec`, backoff or not.
+
+```text
+INFO  probe found darkness; IR restored, next probe in 60s, next recheck in 1200s
+INFO  interval recheck after 1200s of quiet night: IR off for an ambient probe
+```
 
 ### Learned gain ceiling
 
@@ -337,8 +422,11 @@ its field being reported:
   again, and the filter clicks all night. Boards without IR keep the
   recovery; boards with IR hold night, the lesser failure.
 - **Everything zero** (a HAL with no exposure readback at all): the
-  mode holds where it stands, one warning names the situation, and
-  manual `raptorctl ric mode` plus `trigger = adc` keep working. Before
+  mode holds where it stands, one warning names the situation after
+  ten consecutive empty polls, and manual `raptorctl ric mode` plus
+  `trigger = adc` keep working. A HAL can answer with nothing until the
+  ISP's first frame, so a single empty poll at start is not reported;
+  a readback reported missing that comes back is logged as back. Before
   this, `0 < night_luma` read silence as darkness and pinned any such
   platform in night mode permanently.
 - **Photo without ev**: every phase of the photo machine compares

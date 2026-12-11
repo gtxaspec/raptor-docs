@@ -560,6 +560,7 @@ too; `ir_step_gain` is live.
 | `probe_holdoff_sec` | int | `60` | Minimum seconds between failed probes |
 | `probe_recheck_sec` | int | `0` | Probe anyway after this long in night with no dip (0 = off). Cuts the IR, so it visibly disturbs live video |
 | `probe_blind_sec` | int | `300` | The same, but only while the night baseline sits at the AE floor (gain 1x, or EV 1), where no dip can ever show daylight; `probe_recheck_sec` wins when set (0 = never) |
+| `probe_reject_sec` | int | `7200` | After a probe's day fails, a later probe switches only on a room clearly brighter than that probe read, for this long at most; a reading at the AE floor is not kept (0 = keep none). See 26-ric-daynight-design.md, "A probe's day that failed" |
 
 AE luma comes from `GetAeLuma` on T23/T31, from the 256-bin AE
 histogram on Gen3, and from the 5-bin AE histogram (bin-midpoint
