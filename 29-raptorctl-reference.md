@@ -168,6 +168,7 @@ All ISP commands take effect immediately on the next frame.
 | `set-backlight-comp <val>` | 0-10 | Backlight compensation |
 | `set-defog <0\|1>` | 0/1 | Defog enable/disable |
 | `set-defog-strength <val>` | 0-255 | Defog strength |
+| `set-wdr <0\|1>` | 0/1 | Wide dynamic range tone mapping (Novatek); `get-isp` reports `wdr` where the HAL can read it |
 | `set-ae-comp <val>` | - | AE exposure compensation |
 | `set-max-again <val>` | - | Maximum analog gain |
 | `set-max-dgain <val>` | - | Maximum digital gain |
@@ -353,7 +354,7 @@ this makes the whole day/night policy runtime-tunable; only the wiring
 | `day_gain_pct` | 1-100 | Gain below this % of baseline triggers day (default 25) |
 | `probe_gain_pct` | 0-99 | Night: gain dip below this % of baseline lifts the LEDs for an ambient probe, 0 = off (default 90) |
 | `probe_holdoff_sec` | 1-86400 | Minimum spacing between failed probes (default 60) |
-| `probe_recheck_sec` | 0-86400 | Probe anyway after this long in night with no dip, 0 = off (default 600). Shortening it re-arms a running countdown |
+| `probe_recheck_sec` | 0-86400 | Probe anyway after this long in night with no dip, 0 = off (default 0). Shortening it re-arms a running countdown |
 | `night_threshold` | >= 0 | Gain-trigger: gain above this = night (default 40000) |
 | `day_threshold` | >= 0 | Gain-trigger: gain below this = day (default 25000) |
 | `adc_night` | 0-65535 | ADC below this = night (default 200); must stay below `adc_day` |
@@ -409,6 +410,7 @@ this makes the whole day/night policy runtime-tunable; only the wiring
 | `stop` | Stop motion clip |
 | `pause` | Pause continuous recording; clips still start on events (parking) |
 | `resume` | Resume continuous recording after a `pause`. Refused with `recording is off` while recording is not enabled, so it never undoes a `disable` |
+| `lock [sec]` | Move the current and previous segment to `<root>/locked`, outside loop deletion; segments opened within `sec` after (default `lock_after_sec`, 0-3600) are locked too. Answers `locked` (files moved) and `after_sec`; `locking is off` when the locked tree could not be set up |
 | `sign-status` | Provenance signing state + device key fingerprint |
 | `export-pubkey` | Ed25519 public key (hex) for `rverify -k` |
 | `timelapse-status` | Timelapse state, current file, frame and byte counts |

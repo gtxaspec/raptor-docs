@@ -1282,7 +1282,10 @@ Pipeline commands:
 
 - **Role**: CLI tool for audio playback and recording.
 - **Commands**:
-  - `rac play <file|->` -- play audio to speaker (PCM16, MP3, AAC, Opus)
+  - `rac play [-r rate] <file|->` -- play audio to speaker (PCM16, MP3,
+    AAC, Opus). Every format is resampled to the speaker rate rad
+    reports (`ao_sample_rate` in `rac status`); `-r` is the rate of raw
+    PCM input (default 16000)
   - `rac beep [-f hz] [-d ms] [-r rate]` -- synthesized sine beep to the
     speaker, no audio file needed (defaults 1000 Hz, 200 ms, 16 kHz;
     0.35 amplitude with 5 ms raised-cosine ramps against clicks)

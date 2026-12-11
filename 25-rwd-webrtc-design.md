@@ -269,6 +269,11 @@ Public trackers follow the reference `bittorrent-tracker`:
   tracker.openwebtorrent.com refuses anything else since 2026-11-04
   ("info_hash field is missing or wrong"); tracker.webtorrent.dev drops
   an offer whose `offer_id` is not 20 bytes.
+- These ids are arbitrary bytes, 0x00 included (about one share key in
+  13 has a 0x00 in its info_hash). cJSON strings end at a NUL, so rwd
+  writes them as raw JSON literals (`\u0000`-style escapes for control
+  bytes, UTF-8 above 0x7F) and reads them with its own scanner, never
+  through cJSON's string API.
 - The camera's peer_id is `-RP0001-` plus 12 random characters, the
   viewer's `-RV0001-` plus 12; offer_ids are 20 random bytes.
 - Only `type` and `sdp` of an offer or answer are relayed; any other

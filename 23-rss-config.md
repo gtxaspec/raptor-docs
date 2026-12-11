@@ -201,6 +201,7 @@ ISP image tuning for RVD. For multi-sensor, use `[sensor1_image]`.
 | `dpc_strength` | int | `128` | Dead pixel correction (0-255, T23/T31) |
 | `drc_strength` | int | `128` | Dynamic range compression (0-255, T21/T23/T31) |
 | `defog_strength` | int | `128` | Defog/dehaze (0-255, T23/T31) |
+| `wdr` | int | (unset) | Wide dynamic range tone mapping on (1) or off (0), Novatek; unset keeps the sensor tuning's. Live: `raptorctl rvd set-wdr` |
 | `highlight_depress` | int | `0` | Highlight depression (0-255, T20-T31) |
 | `backlight_comp` | int | `0` | Backlight compensation (0-10, T23/T31) |
 | `hflip` | int | `0` | Horizontal flip (0 or 1) |
@@ -530,6 +531,7 @@ too; `ir_step_gain` is live.
 | `poll_interval_ms` | int | `1000` (luma/gain/adc) / `100` (photo) | Polling interval |
 | `gpio_ircut` | int | `-1` | IR-cut GPIO (-1=auto from /etc/thingino.json) |
 | `gpio_ircut2` | int | `-1` | Second IR-cut GPIO |
+| `ircut_dev` | string | (unset) | IR-cut behind a motor driver's character device instead of pins, e.g. `/dev/gc6153_ir_cut`: ric writes `1` for day (filter in) and `0` for night. Unset = auto: `"ircut": 999` in `/etc/thingino.json` tries `/dev/tmi8152_ir_cut`, then `/dev/gc6153_ir_cut`, and keeps looking at each actuation until the driver's node appears (logged once, `IR-cut device appeared`). The GPIO keys and `pulse_ms` do not apply |
 | `gpio_irled` | int | `-1` | 850nm IR LED GPIO (-1=auto from /etc/thingino.json) |
 | `gpio_irled2` | int | `-1` | 940nm IR LED GPIO (-1=auto from /etc/thingino.json) |
 | `gpio_ircut_active_low` | bool | `false` | Single-pin ircut is driven inverted (a dual-pin pair expresses polarity by pin order instead: first = day, second = night) |
@@ -556,7 +558,8 @@ too; `ir_step_gain` is live.
 | `day_gain_pct` | int | `25` | Night-to-day: gain below this % of night baseline |
 | `probe_gain_pct` | int | `90` | Night: gain dip below this % of the night baseline lifts the IR LEDs for an ambient luma probe (0 = off) |
 | `probe_holdoff_sec` | int | `60` | Minimum seconds between failed probes |
-| `probe_recheck_sec` | int | `600` | Probe anyway after this long in night with no dip (0 = off) |
+| `probe_recheck_sec` | int | `0` | Probe anyway after this long in night with no dip (0 = off). Cuts the IR, so it visibly disturbs live video |
+| `probe_blind_sec` | int | `300` | The same, but only while the night baseline sits at the AE floor (gain 1x, or EV 1), where no dip can ever show daylight; `probe_recheck_sec` wins when set (0 = never) |
 
 AE luma comes from `GetAeLuma` on T23/T31, from the 256-bin AE
 histogram on Gen3, and from the 5-bin AE histogram (bin-midpoint
@@ -579,7 +582,10 @@ wall reads lit at 91% of its dark EV -- inside any dip threshold's
 noise band). The interval recheck covers that: after
 `probe_recheck_sec` in night with no dip, the probe runs anyway, so
 dawn latency is bounded by the interval on wash-dominated scenes at
-the cost of a brief IR blink per interval. The probe dip itself
+the cost of a brief IR blink per interval. It is off by default; the
+narrower `probe_blind_sec` covers the case that otherwise never ends:
+IR washing a lit scene down to the AE floor, where the dip threshold
+is below anything AE can report. The probe dip itself
 watches EV where the platform reports it, because AE can answer new
 light with exposure time alone while gain sits at its floor.
 
@@ -662,12 +668,17 @@ Media recording to SD card for RMR.
 | `prebuffer_sec` | int | `5` | Pre-event footage buffer (0-5 seconds) |
 | `prebuffer_max_mb` | int | `10` | Ceiling (1-64 MB) for each stream's video pre-buffer. The buffer is sized from the stream's observed byte rate (`(prebuffer_sec + 1) x bytes/s x 1.25`, at least 1 MB) and only grows to this; lower it on small boards, at the cost of a shorter pre-roll for streams above it. Not allocated in `continuous` mode |
 | `clip_length_sec` | int | `60` | Motion clip max duration before rotation |
-| `clip_max_mb` | int | `100` | Max total clip storage (MB) |
+| `clip_max_mb` | int | `100` | Max total clip storage (MB); with `clip_max_pct` set and this unset, the share alone applies |
+| `clip_max_pct` | int | `0` | Clips' share of the card in %; with `clip_max_mb` also set, the smaller wins (0 = off) |
+| `lock_max_pct` | int | `15` | Locked recordings' share of the card in % (`<root>/locked`, never reached by loop deletion of the main tree) |
+| `lock_max_mb` | int | `0` | Locked recordings' quota in MB; set, it replaces `lock_max_pct` |
+| `lock_after_sec` | int | `0` | A lock (`raptorctl rmr lock`, an impact) also covers segments opened this long after it |
 | `sei_timecode` | bool | `true` (sample conf ships `false`) | Embed a MISB ST 0604 UTC timecode SEI in every recorded frame (H.264/H.265; skipped for MJPEG or when the ring has no UTC mapping) |
 | `sign` | bool | `true` (sample conf ships `false`) | Sign recordings with an Ed25519 hash chain (uuid boxes; verify with `rverify`) |
 | `sign_key` | string | `/etc/raptor/sign_ed25519.key` | Signing key seed. Generated on first use; public key exported to `<sign_key>.pub` |
+| `direct_io` | bool | `false` | Write segments and clips with `O_DIRECT`: the card is fed by DMA and the page cache stays free of the recording. A filesystem that refuses it is written buffered; `rmr status` counts the files written direct in `io_direct_files` |
 | `sync_interval_ms` | int | `0` | `fdatasync` the open segment and clip (with their GPS index) this often; a power cut loses at most about this much. `0` syncs only at close. The NT98529 dashcam config sets `1000` |
-| `write_buffer_kb` | int | `1024` | Recording I/O runs on a writer thread behind this much buffer (256-16384), so a stalled card or share delays writes instead of dropping frames. Held for rmr's lifetime; the NT98529 dashcam config sets `4096` for front + rear |
+| `write_buffer_kb` | int | `1024` | Recording I/O runs on a writer thread behind this much buffer (256-65536), so a stalled card or share delays writes instead of dropping frames. Held for rmr's lifetime; the NT98529 dashcam config sets `4096` for front + rear |
 | `gps` | bool | `true` | Embed RTD's `telematics` records (GPS, g-sensor) as indexed dashcam GPS boxes, readable by `exiftool -ee` and GPX converters; `rverify -g` lists them with their signature verdict. A segment or clip gets the GPS box only when RTD's ring is attached as it opens, so without RTD recordings are unchanged |
 
 **Provenance signing:** every segment and clip carries a chain of
@@ -742,6 +753,7 @@ i2c-dev (`/dev/i2c-*`).
 | `impact_g` | float | `1.5` | Deviation from the resting vector that counts as an impact; `0` disables |
 | `impact_clip` | bool | `true` | An impact starts an RMR event clip (`[recording] mode = both` or `motion`) and shows `%event%` |
 | `impact_clip_sec` | int | `30` | How long the clip is held after the last impact |
+| `impact_lock` | bool | `true` | An impact locks the current and previous segment, as `raptorctl rmr lock` does (`[recording] lock_*`) |
 
 **OSD variables** (for `[osd.<name>] template`): `%speed%` (unpadded),
 `%unit%`, `%lat%` (`N:34.051`), `%lon%` (`W:118.235`), `%alt%`,

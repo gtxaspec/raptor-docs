@@ -103,6 +103,34 @@ Example with 25% threshold:
 - Night mode, lights on: gain=1953 < 4036 → triggers day ✓
 - Night mode, IR reflecting: gain=16143 > 4036 → stays night ✓
 
+### Night baseline at the AE floor
+
+IR can wash a lit scene down to the AE floor (gain 1x, EV 1) once the
+filter is out. The baseline then sits at the floor, the dip threshold
+is below anything AE can report, and neither the ratio nor a dip can
+ever show daylight: with the interval recheck off, night would never
+end. While the baseline is at the floor, the ambient probe runs every
+`probe_blind_sec` (default 300; `probe_recheck_sec` wins when set),
+logged once on entry. Raising the baseline on a darker reading keeps
+the higher EV, so the floor check sees the real baseline.
+
+### Learned gain ceiling
+
+Some sensors' AE tops out below the `night_gain` default (os02n10:
+67584 under 80000), so the gain trigger could never fire. In day mode
+ric learns the ceiling: total gain pinned at its highest reading for 5
+polls, above 16384. When that ceiling is not above `night_gain`, the
+trigger fires at ceiling - 1, logged once. `ric status` reports
+`gain_ceiling` once one is learned.
+
+### ISP running mode after an rvd gap
+
+The ISP running mode lives in rvd; the GPIO side lives in ric. A
+restarted rvd boots its ISP in day while the filter and LEDs stay in
+night, so after any gap in rvd answers ric sends the current mode
+again. A send that fails is retried on the next good answer instead
+of being assumed done.
+
 ### Cooldown
 
 After every mode switch, a 3-poll cooldown prevents evaluation while
@@ -150,9 +178,12 @@ Parsing rules — the fleet's standard notation, nothing else:
   escape hatch, needed only where a *single* pin is inverted — a pair
   expresses inversion by swapping its order. Extra keys the webui
   keeps in the same object (`active_on_boot`) are ignored.
-- `"ircut": 999` marks the tmi8152 motor-driver character device
-  (tapo c200/c210 class). RIC does not drive it yet and warns it as
-  unsupported instead of misreading it as a pin.
+- `"ircut": 999` marks an IR-cut behind a motor driver's character
+  device (tapo c200/c210 class: `/dev/tmi8152_ir_cut`; `gc6153_ir_cut`
+  on others). RIC writes `1` (day, filter in) or `0` (night) to the
+  first node present, or to `[ircut] ircut_dev` when set. A driver
+  module can load after raptor starts, so a missing node is looked for
+  again at every actuation until it appears.
 - The retired o/O drive-level suffix notation (`"57o 58o"`) and any
   other decorated string are **rejected whole with a warning**, never
   half-read: `strtol` stopping at a suffix used to drive a dual-coil
