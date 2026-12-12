@@ -186,26 +186,57 @@ For multi-sensor, use `[sensor1_stream0]`, `[sensor1_stream1]`, etc.
 
 ISP image tuning for RVD. For multi-sensor, use `[sensor1_image]`.
 
+The image knobs take the camera's own units: 0-255 with 128 neutral on
+Ingenic and Novatek, other ranges where a backend publishes them
+(`raptorctl rvd get-isp` lists each knob's range under `caps`). A knob may
+also be `auto`, which hands it back to the sensor tuning, where the camera
+has an auto mode for it (`caps.<knob>.auto`); on Ingenic no knob has one.
+
+At start, rvd sets each knob as follows:
+
+- **Named in the config:** set to its number, or to `auto`. A number
+  outside the knob's caps is clamped to them, with a log line naming the
+  key and the range. `auto` on a knob without an auto mode, a knob this
+  camera cannot set, and a value the HAL refuses are logged with the key,
+  and the knob is left as the tuning has it.
+- **Left out, and the HAL publishes caps for it:** with an auto mode, left
+  with the tuning; without one, set to its published neutral.
+- **Left out, and no caps:** set to the default below, as before the caps
+  existed.
+
+A value that is neither a number nor `auto` is logged and counts as left
+out. `raptorctl config get image` lists a knob the config leaves out with
+the value rvd starts it at, or `auto`.
+
+The camera's units apply to `[sensor1_image]` and later sections as well,
+but those take numbers only: `auto` and the rule above are `[image]`'s.
+
+On Ingenic the published neutrals are the defaults below, so a camera
+starts exactly as it did.
+
 | Key | Type | Default | Description |
 |-----|------|---------|-------------|
-| `brightness` | int | `128` | 0-255 |
-| `contrast` | int | `128` | 0-255 |
-| `saturation` | int | `128` | 0-255 |
-| `sharpness` | int | `128` | 0-255 |
-| `hue` | int | `128` | 0-255 |
-| `sinter` | int | `128` | Spatial noise reduction (0-255, T20-T31) |
-| `temper` | int | `128` | Temporal noise reduction (0-255, T20-T31) |
-| `ae_comp` | int | `128` | AE compensation (0-255) |
+| `brightness` | int or `auto` | neutral (`128`) | 0-255 on Ingenic |
+| `contrast` | int or `auto` | neutral (`128`) | 0-255 on Ingenic |
+| `saturation` | int or `auto` | neutral (`128`) | 0-255 on Ingenic |
+| `sharpness` | int or `auto` | neutral (`128`) | 0-255 on Ingenic |
+| `hue` | int or `auto` | neutral (`128`) | 0-255 on Ingenic |
+| `sinter` | int or `auto` | neutral (`128`) | Spatial noise reduction (0-255, T10-T31) |
+| `temper` | int or `auto` | neutral (`128`) | Temporal noise reduction (0-255, T10-T31) |
+| `ae_comp` | int or `auto` | `128` | AE compensation (no caps on Ingenic) |
 | `max_again` | int | `160` | Max analog gain (0-160) |
 | `max_dgain` | int | `80` | Max digital gain (0-160) |
-| `dpc_strength` | int | `128` | Dead pixel correction (0-255, T23/T31) |
-| `drc_strength` | int | `128` | Dynamic range compression (0-255, T21/T23/T31) |
-| `defog_strength` | int | `128` | Defog/dehaze (0-255, T23/T31) |
+| `dpc_strength` | int or `auto` | neutral (`128`) | Dead pixel correction (0-255, T23/T31) |
+| `drc_strength` | int or `auto` | neutral (`128`) | Dynamic range compression (0-255, T21/T23/T31) |
+| `defog_strength` | int or `auto` | neutral (`128`) | Defog/dehaze (0-255, T23/T31) |
 | `wdr` | int | (unset) | Wide dynamic range tone mapping on (1) or off (0), Novatek; unset keeps the sensor tuning's. Live: `raptorctl rvd set-wdr` |
-| `highlight_depress` | int | `0` | Highlight depression (0-255, T20-T31) |
-| `backlight_comp` | int | `0` | Backlight compensation (0-10, T23/T31) |
+| `highlight_depress` | int or `auto` | neutral (`0`) | Highlight depression (0-255, T10-T31) |
+| `backlight_comp` | int or `auto` | neutral (`0`) | Backlight compensation (0-10, T23/T31) |
 | `hflip` | int | `0` | Horizontal flip (0 or 1) |
 | `vflip` | int | `0` | Vertical flip (0 or 1) |
+
+Which knobs each Ingenic SoC has, and their published caps:
+[12-hal-caps.md](12-hal-caps.md#6-isp-knob-caps).
 
 A day/night switch (`set-running-mode`, normally from RIC) makes the
 vendor driver reload the tuning bin's block for the new mode, dropping

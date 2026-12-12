@@ -153,23 +153,35 @@ healthy pipeline; the ring consumer guide covers the semantics.
 
 All ISP commands take effect immediately on the next frame.
 
-| Command | Range | Description |
+The image knobs below take a value in the camera's own units, or the word
+`auto`. The units are 0-255 with 128 neutral on Ingenic and Novatek; on
+another backend, `get-isp`'s `caps` gives each knob's range. `auto` hands
+the knob back to the sensor tuning, and is refused (`this knob has no auto
+mode`) where the knob's caps have no auto mode or the HAL publishes no caps
+for it, which is every knob on Ingenic; with `--sensor N`, the main
+sensor's caps decide. Any other word is refused (`value must be a number or
+auto`), and so is a number at or below the smallest int (`value out of
+range`). A knob the camera cannot set answers `not supported by this
+backend/SoC`. A number outside the range is the HAL's to clamp or refuse:
+Ingenic clamps it to 0-255, and passes `backlight-comp` on as it is.
+
+| Command | Range (Ingenic) | Description |
 |---------|-------|-------------|
-| `set-brightness <val>` | 0-255 | Image brightness |
-| `set-contrast <val>` | 0-255 | Image contrast |
-| `set-saturation <val>` | 0-255 | Color saturation |
-| `set-sharpness <val>` | 0-255 | Edge sharpness |
-| `set-hue <val>` | 0-255 | Color hue rotation |
-| `set-sinter <val>` | 0-255 | Spatial noise reduction |
-| `set-temper <val>` | 0-255 | Temporal noise reduction |
-| `set-dpc <val>` | 0-255 | Dead pixel correction strength |
-| `set-drc <val>` | 0-255 | Dynamic range compression |
-| `set-highlight-depress <val>` | 0-255 | Highlight suppression |
-| `set-backlight-comp <val>` | 0-10 | Backlight compensation |
+| `set-brightness <val\|auto>` | 0-255 | Image brightness |
+| `set-contrast <val\|auto>` | 0-255 | Image contrast |
+| `set-saturation <val\|auto>` | 0-255 | Color saturation |
+| `set-sharpness <val\|auto>` | 0-255 | Edge sharpness |
+| `set-hue <val\|auto>` | 0-255 | Color hue rotation |
+| `set-sinter <val\|auto>` | 0-255 | Spatial noise reduction |
+| `set-temper <val\|auto>` | 0-255 | Temporal noise reduction |
+| `set-dpc <val\|auto>` | 0-255 | Dead pixel correction strength |
+| `set-drc <val\|auto>` | 0-255 | Dynamic range compression |
+| `set-highlight-depress <val\|auto>` | 0-255 | Highlight suppression |
+| `set-backlight-comp <val\|auto>` | 0-10 | Backlight compensation |
 | `set-defog <0\|1>` | 0/1 | Defog enable/disable |
-| `set-defog-strength <val>` | 0-255 | Defog strength |
+| `set-defog-strength <val\|auto>` | 0-255 | Defog strength |
 | `set-wdr <0\|1>` | 0/1 | Wide dynamic range tone mapping (Novatek); `get-isp` reports `wdr` where the HAL can read it |
-| `set-ae-comp <val>` | - | AE exposure compensation |
+| `set-ae-comp <val\|auto>` | - | AE exposure compensation |
 | `set-max-again <val>` | - | Maximum analog gain |
 | `set-max-dgain <val>` | - | Maximum digital gain |
 | `set-hflip <0\|1>` | 0/1 | Horizontal mirror |
@@ -191,19 +203,44 @@ since zero is black and never worth writing. Neutral is near 1024 (a
 fresh pipeline reads 1025/1017/1015). Leaving manual puts the offsets
 back, so `set-wb auto` really does restore the picture.
 
-**Platform availability:** dpc, drc, defog-strength require T23 or
-T31. backlight-comp requires T23 or T31. highlight-depress works on
-T20 through T31.
+**Platform availability:** the knobs each Ingenic SoC can set are in
+[12-hal-caps.md](12-hal-caps.md#61-which-knobs-have-caps-ingenic): dpc,
+drc, defog-strength and backlight-comp on T23 and T31 (drc also on T21);
+sinter, temper and highlight-depress on T10 through T31; hue on T23, T31
+and T32 to T41.
 
 ### ISP Queries
 
 | Command | Description |
 |---------|-------------|
-| `get-isp` | All ISP settings as JSON |
+| `get-isp` | All ISP settings as JSON; `auto` and `caps` below |
 | `get-wb` | White balance mode and gains; `not supported` when the HAL has no white balance, `get-wb failed` when its read fails |
 | `get-rgb-coefft` | AWB RGB channel offsets (~1024 neutral); on the T41 this is what manual WB writes |
 | `set-rgb-coefft <r> <g> <b>` | Set those offsets directly |
 | `get-exposure` | Current exposure (gain, luma, EV, WB gains) |
+
+**`get-isp`'s knob keys.** Every knob's value is a number, in the
+camera's units. Two keys describe them:
+
+- `auto`: the names of the knobs now running from the tuning. Such a
+  knob's value is its published neutral, which is what the picture is
+  near, or 0 where it has no caps. Empty on Ingenic.
+- `caps`: per knob, where the HAL publishes caps, `min`, `max`,
+  `neutral`, `auto` (the knob takes `auto`), `enabled` (its module is
+  switched on now) and `overridden` (the tuning overrides it: a value is
+  accepted and reads back, and the picture does not change). A knob the
+  camera cannot set has no entry. On a T41:
+
+```text
+"auto": [],
+"caps": {
+  "brightness": {"min": 0, "max": 255, "neutral": 128, "auto": false, "enabled": true, "overridden": false},
+  "contrast":   {"min": 0, "max": 255, "neutral": 128, "auto": false, "enabled": true, "overridden": false},
+  ...
+}
+```
+
+The per-SoC caps are in [12-hal-caps.md](12-hal-caps.md#6-isp-knob-caps).
 
 ### Snapshot Capture
 

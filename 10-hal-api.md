@@ -639,6 +639,74 @@ typedef enum {
 } rss_antiflicker_t;
 ```
 
+### 2.21 ISP Knob Caps
+
+```c
+/*
+ * RSS_ISP_AUTO -- "hand this knob back to the tuning".
+ *
+ * Out of band: every knob's range is a small span or a symmetric EV
+ * range, so no legal value collides with it. A setter takes it only
+ * where the knob's caps say has_auto; a getter returns it while the
+ * knob runs from the tuning's curve.
+ */
+#define RSS_ISP_AUTO INT_MIN
+
+/*
+ * rss_isp_knob_t -- what one ISP knob accepts, in the units the
+ * hardware itself uses.
+ */
+typedef struct {
+    int  min;         /* lowest value the setter takes */
+    int  max;         /* highest value the setter takes */
+    int  neutral;     /* "as the tuning left it": not always the midpoint */
+    bool has_auto;    /* the setter takes RSS_ISP_AUTO */
+    bool enabled;     /* the knob's module is switched on now (live state) */
+    bool overridden;  /* the tuning overrides the knob: a value is accepted
+                         and reads back, and the picture does not change */
+} rss_isp_knob_t;
+```
+
+The image knobs (brightness, contrast, saturation, sharpness, hue,
+sinter, temper, dpc_strength, drc_strength, defog_strength,
+highlight_depress, backlight_comp, ae_comp) speak the hardware's own
+units. `isp_get_knob_caps()` (section 4) says what those units are, knob
+by knob, keyed by the name the daemon uses for the knob.
+
+**The contract:**
+
+- **Units.** A setter takes a value in `min`..`max`; a getter returns one.
+  The two round-trip: a value set reads back unchanged. A value outside
+  the range is the backend's to clamp or refuse (Ingenic clamps, except
+  `backlight_comp`, which it passes on); rvd clamps an `[image]` value to
+  the caps before it reaches the setter. There is no
+  shared 0..255 scale to convert from: on Ingenic the units are IMP's own
+  0..255 around 128, and other backends publish their own ranges.
+- **Caps follow the setters.** A knob has caps exactly where its setter
+  can set it on this build. A knob the platform cannot set, and a name the
+  backend does not know, answer `RSS_ERR_NOTSUP`. So a client draws a
+  control only for a knob with caps, with the published range.
+- **`neutral`** is the value meaning "as the tuning left it". It is not
+  always the midpoint: Ingenic's `highlight_depress` and `backlight_comp`
+  are neutral at 0 (off).
+- **Auto.** `RSS_ISP_AUTO` hands a knob back to the tuning's curve. A
+  setter accepts it only where `has_auto` is true; a backend with no auto
+  mode refuses it with `RSS_ERR_INVAL`. While a knob is in auto its getter
+  returns `RSS_ISP_AUTO`.
+- **`enabled`** is the module's live switch, not the tuning file's. It is
+  always true where the hardware has no per-module enable (every Ingenic
+  knob).
+- **`overridden`** says the tuning overrides the knob: a value is
+  accepted and reads back as set, and the picture does not change. A
+  client shows such a knob as not applied. False where nothing can
+  override a knob (every Ingenic knob).
+- **No caps op** (a NULL `isp_get_knob_caps`, as on Novatek today):
+  `RSS_HAL_CALL` answers `RSS_ERR_NOTSUP`, and a caller treats every knob
+  as publishing no caps. Such a backend's setters predate `RSS_ISP_AUTO`;
+  a caller never passes it to them.
+
+The per-platform caps are in [12-hal-caps.md](12-hal-caps.md#6-isp-knob-caps).
+
 ---
 
 ## 3. Capability Struct
@@ -1132,7 +1200,10 @@ typedef struct rss_hal_ops {
      *   Gen2 (T23/T31):       SetBrightness(val)
      *   Gen3 (T32/T40/T41):   SetBrightness(IMPVI_NUM, &val)
      *
-     * val: [0..255], 128 = neutral.
+     * val: in the knob's own units (isp_get_knob_caps); on Ingenic
+     * [0..255], 128 = neutral. RSS_ISP_AUTO hands the knob back to the
+     * tuning where its caps say has_auto, and is refused with
+     * RSS_ERR_INVAL otherwise (every Ingenic knob).
      */
     int (*isp_set_brightness)(void *ctx, int val);
     int (*isp_set_contrast)(void *ctx, int val);
@@ -1255,6 +1326,35 @@ typedef struct rss_hal_ops {
     int (*isp_set_max_again)(void *ctx, uint32_t gain);
     int (*isp_set_max_dgain)(void *ctx, uint32_t gain);
     int (*isp_set_highlight_depress)(void *ctx, int val);
+
+    /*
+     * ISP knob getters.
+     *
+     * One per image knob: isp_get_brightness, _contrast, _saturation,
+     * _sharpness, _hue, _sinter_strength, _temper_strength, _ae_comp,
+     * _dpc_strength, _drc_strength, _highlight_depress, _backlight_comp
+     * and _defog_strength. Each writes an int: a value in the knob's own
+     * units, or RSS_ISP_AUTO while the knob runs from the tuning.
+     */
+    int (*isp_get_brightness)(void *ctx, int *val);
+    /* ... */
+
+    /*
+     * isp_get_knob_caps -- what `name` accepts on this hardware and this
+     * tuning (rss_isp_knob_t, section 2.21).
+     *
+     * name: the knob's name as the daemon publishes it ("brightness",
+     * "sinter", "dpc_strength", ...).
+     *
+     * RSS_ERR_NOTSUP for a knob this platform cannot set, or does not
+     * know, which is how a caller tells "unsupported" from "supported and
+     * pinned to one value". RSS_ERR_INVAL for a NULL name or caps.
+     *
+     * Listed here with the ISP ops; in raptor_hal.h it is the last member
+     * of rss_hal_ops_t, so every member that predates it keeps its offset.
+     * NULL on Novatek, which publishes no caps yet.
+     */
+    int (*isp_get_knob_caps)(void *ctx, const char *name, rss_isp_knob_t *caps);
 
 
     /* ================================================================
