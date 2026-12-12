@@ -135,6 +135,32 @@ opus_complexity = 2             # 0-10, transcode encoder complexity
 opus_bitrate = 64000            # transcode encoder bitrate (bps)
 ```
 
+### How the SDP answer address is chosen
+
+Every WHIP offer needs one address for the SDP connection line and the
+ICE host candidate — the address the client should send its connectivity
+checks and media to. RWD picks it in this order:
+
+1. **`local_ip` config** — set explicitly, always wins. Escape hatch for
+   boxes reachable only under an address no probe would pick.
+2. **The arrival address** (direct WHIP clients) — `getsockname()` on the
+   accepted signaling connection: the address the client itself used to
+   reach rwd is the one it can route back to, which matters on multi-homed
+   boxes where the interface heuristic would otherwise hand every client
+   the same answer. Kept only when it is a valid SDP address (not
+   loopback, not link-local, not a v4-mapped IPv6 form).
+3. **The interface heuristic** — fallback for offers with no usable
+   arrival address. WebTorrent offers arrive via the tracker with no
+   accepted connection, and the thingino web UI reaches rwd through the
+   `webrtc-whip.cgi` relay on `127.0.0.1`; both take this path, so a
+   proxied or tracker offer can never advertise `127.0.0.1` as a media
+   address. The heuristic walks the interface list (IPv6 probes first,
+   then `getifaddrs`), so it re-detects after DHCP changes.
+
+For relayed previews the heuristic result is the whole story today; the
+planned #125 follow-up carries both an IPv6 and an IPv4 host candidate in
+the answer so ICE can pick whichever the client can reach.
+
 ---
 
 ## Compatibility
