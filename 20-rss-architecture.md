@@ -366,7 +366,7 @@ sinks. Multiple consumers can attach to the same ring simultaneously.
   offer.
 - **Client listing**: `raptorctl rsd clients` shows connected clients
   with IP, port, stream index, transport, and video/audio/backchannel state.
-- **Authentication**: Digest auth (RFC 2617) via compy, credentials from
+- **Authentication**: Digest auth (RFC 7616, MD5, qop=auth) via compy, credentials from
   `[rtsp]` config section. Empty = no auth.
 - **RTSPS**: TLS-encrypted RTSP via mbedTLS (compile with `TLS=1`).
   Enabled when `tls = true` in `[rtsp]` config. Default port changes
@@ -2529,7 +2529,7 @@ target = syslog        # stderr, syslog, file
 ### 9.1 RTSP Digest Authentication (RSD)
 
 RSD uses compy's `Compy_Auth` for RTSP Digest authentication per
-RFC 2617. The `before()` hook in the compy Controller calls
+RFC 7616 (MD5). The `before()` hook in the compy Controller calls
 `compy_auth_check()` on each incoming RTSP request before dispatching
 to the method handler.
 
@@ -2548,10 +2548,32 @@ streams as before.
 
 When credentials are configured:
 - RSD sends a `401 Unauthorized` with a `WWW-Authenticate: Digest`
-  challenge on the first unauthenticated request.
-- The client retries with a `Authorization: Digest` header; compy
-  verifies the HA1/HA2 hashes and either allows or rejects.
-- Auth state is per-connection, not per-session.
+  challenge offering `algorithm=MD5, qop="auth"` on the first
+  unauthenticated request. Nonces are stateless (a timestamp and
+  an MD5 over a per-boot secret and it), valid 60 s, and shared by every client challenged in
+  the same second; an expired one draws `stale=true`, so clients retry
+  without asking for the password again.
+- The client retries with an `Authorization: Digest` header in either
+  form:
+  - **qop=auth** (RFC 7616): the response covers the client's `cnonce`
+    and request counter `nc`. An `nc` not above the last one seen for
+    the same nonce and `cnonce` is refused as a replay.
+  - **RFC 2069** (no qop): still accepted for clients that only speak
+    it; it has no counter, so it stays replayable within the nonce
+    window.
+
+  Any other `algorithm` or `qop` (SHA-256, MD5-sess, auth-int) is
+  refused with a new challenge. Parameter names match in any case,
+  whitespace around `=` and quoted-pair escapes are accepted, and an
+  unterminated quoted value is refused.
+- Auth state is per-connection, not per-session. A request RSD parks
+  and dispatches again (a DESCRIBE waiting for parameter sets) is
+  checked once: a second check would take a qop answer's counter for
+  a replay.
+- Clients verified (2026-12): ffmpeg 6.1 and Frigate 0.18.4 (qop=auth),
+  go2rtc 1.9, GStreamer 1.24, live555 (`openRTSP`) and VLC 3.0.24's
+  official build (RFC 2069 form). Distribution VLC builds have no RTSP
+  support (`--disable-live555`).
 
 ### 9.2 HTTP Basic Authentication (RHD)
 
