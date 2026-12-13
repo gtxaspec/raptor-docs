@@ -1063,6 +1063,14 @@ target to `stderr`.
 
 ---
 
+### `[rvd]`
+
+| Key | Type | Default | Description |
+|-----|------|---------|-------------|
+| `enc_recovery` | bool | `true` | Auto-recover a wedged encoder channel: after 20 consecutive `enc_poll` failures on a video stream (`encoder wedged (N consecutive poll failures)` warn), the frame loop recreates the channel through the same HAL path a manual `stream-restart` runs (`recovering wedged encoder channel`). At most one recreate per stream per 30 s, so a chattering wedge cannot restart-churn. JPEG channels are exempt (their stalled state is indistinguishable from an idle on-demand channel), and a stopped on-demand stream never polls, so idle streams cannot trip it. `false` restores the old warn-only behavior. See issue #154 for the underlying T41 25→30 fps wedge this net hides |
+
+---
+
 ### Per-Daemon Sections: `[rvd]`, `[rsd]`, `[rsd-555]`, `[rad]`, `[rod]`, `[rhd]`, `[rwd]`, `[rwc]`, `[rmr]`, `[rmd]`, `[rtd]`, `[rfs]`, `[rsp]`, `[ric]`
 
 CPU affinity and real-time scheduling. Only meaningful on dual-core
