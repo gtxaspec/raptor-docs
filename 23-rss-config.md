@@ -160,6 +160,7 @@ For multi-sensor, use `[sensor1_stream0]`, `[sensor1_stream1]`, etc.
 | `enabled` | bool | `true` | Enable this stream (stream1 only) |
 | `width` | int | sensor_w / `640` | Frame width |
 | `height` | int | sensor_h / `360` | Frame height |
+| `rotation` | int | `0` | Turn a base stream before overlays and encoding. Use `0`, `90` or `270` degrees. See the requirements below. |
 | `fps` | int | `25` | Frames per second |
 | `codec` | string | `h264` | Codec: `h264`, `h265`/`hevc`, `jpeg`/`mjpeg` |
 | `profile` | int | `2` | H.264 profile: 0=Baseline, 1=Main, 2=High |
@@ -179,6 +180,45 @@ For multi-sensor, use `[sensor1_stream0]`, `[sensor1_stream1]`, etc.
 | `jpeg` | bool | `true` | Per-stream JPEG snapshot enable |
 | `jpeg_quality` | int | global | Override `[jpeg]` quality for this stream |
 | `jpeg_fps` | int | global | Override `[jpeg]` fps for this stream |
+
+#### Portrait video
+
+For a camera mounted on its side, set the turn in the relevant stream
+section. Specify the source width and height in the original orientation
+so RVD and the overlay renderer agree on the canvas. For example, to
+produce 1440 × 2560 main video and snapshots from 2560 × 1440 frames,
+keep the sub stream in landscape and use these settings.
+
+```ini
+[stream0]
+width = 2560
+height = 1440
+rotation = 270
+
+[stream1]
+width = 640
+height = 360
+rotation = 0
+```
+
+Angles are clockwise. A value of `270` turns the picture a quarter turn
+counterclockwise. A JPEG shares its parent stream's turn. Source cropping
+and scaling stay in the original coordinates. Overlay positions use the
+output coordinates. Check absolute positions and privacy masks on both
+video and snapshots after changing orientation.
+
+A nonzero angle requires a single sensor, an explicit width and height
+from 32 to 4096, and a backend that accepts the source and angle.
+The T41 backend checks that both dimensions are multiples of eight and
+that the driver is in memory mode (`direct_mode=0`). Use the downstream
+overlay path with `isp_osd = false` in `[osd]`. Only `[stream0]` and an
+enabled `[stream1]` read this key. Board and encoder limits still apply.
+
+Restart RVD and ROD together after changing the angle or dimensions.
+RVD refuses startup if a requested turn cannot be applied. If a buffer
+fallback loses the turn, restart RVD to recover the affected stream.
+To disable rotation, remove the key or set it to `0` and restart both
+daemons.
 
 ---
 
