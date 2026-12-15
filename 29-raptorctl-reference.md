@@ -143,7 +143,7 @@ healthy pipeline; the ring consumer guide covers the semantics.
 | `stream-start <ch>` | Start stopped stream |
 | `stream-restart <ch>` | Restart stream (stop + start) |
 | `set-codec <ch> <h264\|h265>` | Change codec (restarts stream) |
-| `set-resolution <ch> <w> <h>` | Change resolution (restarts stream) |
+| `set-resolution <ch> <w> <h>` | Change resolution and restart the stream. For a [rotated stream](23-rss-config.md#portrait-video), edit the source dimensions in the configuration and restart RVD and ROD. The live command returns an error. |
 | `set-jpeg-quality <ch> <1-100>` | Change JPEG quality (restarts channel) |
 | `request-idr [ch]` | Request immediate keyframe |
 | `request-pskip <ch>` | Request P-skip frame |

@@ -1654,6 +1654,11 @@ typedef struct rss_hal_ops {
      *   pool variants
      * ================================================================ */
 
+    /* Optional preflight, appended to the operations table. The source
+     * dimensions are the output of the scaler, before the turn. */
+    int (*fs_check_rotation)(void *ctx, int chn, const rss_fs_config_t *cfg,
+                             int degrees);
+
 } rss_hal_ops_t;
 ```
 
@@ -1901,6 +1906,24 @@ Gen3b (T32/T41):         func(IMPVI_NUM, &value_ptr)  [some use struct wrappers]
 | Audio dig. gain | - | - | - | - | - | Y | Y | Y |
 | Audio HPF cutoff | - | - | Y | - | Y | Y | Y | Y |
 | Frame crop (fcrop) | - | - | Y | - | Y | Y | Y | Y |
+
+The rotation row describes SDK facilities. To opt in to
+[portrait video](23-rss-config.md#portrait-video), a backend implements
+`fs_check_rotation` as well as `fs_set_rotation`. Rebuild the HAL and its
+consumers together when updating the operations table.
+
+1. Before creating the channel, RVD calls `fs_check_rotation` with the
+   source geometry and a requested angle of 90 or 270 degrees. A missing
+   operation or a nonzero result rejects the request. The check leaves
+   the device unchanged.
+2. The T41 implementation accepts base channels 0 and 1 in memory mode
+   with positive dimensions aligned to eight pixels. An unreadable
+   driver mode is an error. Other backends opt out by leaving the check
+   unset.
+3. After creating the channel and before enabling it, RVD calls
+   `fs_set_rotation` once, including after a buffer-count rebuild. The
+   HAL can still reject the operation. Only the downstream encoder, JPEG
+   and overlay canvas exchange width and height.
 
 ### 9.3 Unsupported Feature Behavior
 
