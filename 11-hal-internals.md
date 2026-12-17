@@ -985,6 +985,7 @@ each leaves the backend's default.
 |---|---|---|---|
 | `RSS_I6C_OSD_PIXFMT` | Narrows the OSD pixel-format probe to one format, for bring-up. The probe creates and destroys a 2x2 region in each format in turn, once per process, and keeps the first `MI_RGN_Create` accepts. | unset: `ARGB4444`, then `ARGB1555` | `ARGB4444`, `ARGB1555`. Any other value matches no format: OSD answers `RSS_ERR_NOTSUP`, and each region rvd creates probes again and logs an error naming the two. |
 | `RSS_I6C_SCL_RING_DIV` | Depth of the ring between the scaler and the main stream's encoder, as a fraction of the frame. Too shallow, and the scaler laps an encoder that is busy with the sub or an IDR: main frames are lost, the stream turns to IDRs and MI's `RewindCnt` climbs (the count alone does not show this, as MI also counts retries that lose nothing). The ring takes about capture width x height x 1.5 / N bytes of MMA; leave it unset on a 64 MB board, where a deeper ring need not fail cleanly (on an SSC377, `2` hung the system). Read when the pipeline starts. | `4` (a quarter frame) | `1` (a whole frame), `2`, `4`. Any other value, an empty one included: a warning, and `4`. |
+| `RSS_I6C_ORIENT_AT` | Where hflip and vflip are applied. The ISP channel takes its mirror and flip only when the channel is created, so a live flip on a running channel is refused. At the sensor, they are written at bring-up and live, and take no ISP buffer. Read once per process. | the ISP channel | `isp`, `sensor`. Any other value: a warning, and the ISP channel. |
 
 ### 11.8 Tests and CI
 
