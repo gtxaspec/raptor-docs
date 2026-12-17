@@ -957,7 +957,7 @@ NULL, and `RSS_HAL_CALL` answers `RSS_ERR_NOTSUP`:
 |---|---|---|
 | System | `get_caps`, `sys_get_version`, `sys_get_timestamp`, `sys_rebase_timestamp`, `bind`, `unbind` | register access, CPU info, `sys_get_bind_by_dest` |
 | Framesource | create, set attributes, destroy, enable, disable | raw frame readback (`fs_get_frame`, `fs_release_frame`, `fs_snap_frame`), rotation, FIFO, delay, pool, undistort |
-| Encoder | create and destroy channel and group, register, start, stop, poll, get and release frame, IDR, fd, rate-control mode, bitrate, GOP, frame rate, query | GOP attributes (`has_gop_attr` is false), QP and rate-control extras, ROI, VUI, crop, JPEG quality, buffer sharing |
+| Encoder | create and destroy channel and group, register, start, stop, poll, get and release frame, IDR, fd, rate-control mode, bitrate, GOP, frame rate, query; fixed QP, QP bounds (also per frame), the I/P QP delta, the maximum picture size, super frames | GOP attributes (`has_gop_attr` is false), the other rate-control extras, ROI, VUI, crop, JPEG quality, buffer sharing |
 | ISP | exposure and sensor attributes; brightness, contrast, saturation, DRC, temper, defog, ae_comp and their knob caps; anti-flicker; running mode; hflip, vflip; sensor rate | sharpness, hue, sinter, DPC, highlight depress, backlight compensation, white balance, max gains, AE and AWB attributes, gamma, CCM, the per-sensor `_n` ops |
 | OSD | pool size; create and destroy group; start, stop; create, destroy, register and unregister region; region attributes, data, `osd_show_region` | `osd_get_region_attr`, `osd_get_group_region_attr`, `osd_show`, `osd_set_region_attr_with_timestamp`, `osd_attach_to_group`; the ISP OSD ops |
 | Audio | MI_AI capture: init, read and release frame, volume, gain, mute | noise suppression, AGC, high-pass filter, echo cancellation, audio encoder and decoder, audio output, DMIC |
@@ -966,7 +966,8 @@ NULL, and `RSS_HAL_CALL` answers `RSS_ERR_NOTSUP`:
 ### 11.6 Capabilities
 
 `hal_caps.c`: H.265, rate-control modes that map capped and smart RC onto
-MI's AVBR, `has_set_bitrate`; defog, DRC, temper and ae_comp; one sensor;
+MI's AVBR, `has_set_bitrate`, `has_max_pic_size`, `has_super_frame`,
+`has_qp_bounds_per_frame`; defog, DRC, temper and ae_comp; one sensor;
 four encoder and four framesource channels (the scaler's four ports); 16 OSD
 regions in four groups; framesource, OSD and JPEG. No rotation, no
 `has_gop_attr`, no sinter, no colour-to-grey, no IVS. The knob caps are in
@@ -985,13 +986,15 @@ each leaves the backend's default.
 |---|---|---|---|
 | `RSS_I6C_OSD_PIXFMT` | Narrows the OSD pixel-format probe to one format, for bring-up. The probe creates and destroys a 2x2 region in each format in turn, once per process, and keeps the first `MI_RGN_Create` accepts. | unset: `ARGB4444`, then `ARGB1555` | `ARGB4444`, `ARGB1555`. Any other value matches no format: OSD answers `RSS_ERR_NOTSUP`, and each region rvd creates probes again and logs an error naming the two. |
 | `RSS_I6C_SCL_RING_DIV` | Depth of the ring between the scaler and the main stream's encoder, as a fraction of the frame. Too shallow, and the scaler laps an encoder that is busy with the sub or an IDR: main frames are lost, the stream turns to IDRs and MI's `RewindCnt` climbs (the count alone does not show this, as MI also counts retries that lose nothing). The ring takes about capture width x height x 1.5 / N bytes of MMA; leave it unset on a 64 MB board, where a deeper ring need not fail cleanly (on an SSC377, `2` hung the system). Read when the pipeline starts. | `4` (a quarter frame) | `1` (a whole frame), `2`, `4`. Any other value, an empty one included: a warning, and `4`. |
+| `RSS_I6C_VENC_SIZE_UNIT_BITS` | Bits per unit of MI's `MaxISize` and `MaxPSize`, which `enc_set_max_pic_size` writes from kbits. MI gives the fields no unit; bytes were measured on an SSC377D. For a driver release that counts otherwise. Read once per HAL context. | `8` | `1` to `65536`, read with `strtoul` (leading spaces and a sign are taken). Any other value: a warning, and `8`. Empty: as unset. |
 
 ### 11.8 Tests and CI
 
 `tests/test_*_i6c.c` include the real `src/infinity6c` sources with MI
 stubbed through the backend's function pointers, and run on the host under
 ASan and UBSan: `make -C tests test-i6c` (needs `sigmastar-mi-headers`, not
-`ingenic-headers`); `make -C tests test` runs them with the rest. The
+`ingenic-headers`); `make -C tests test` runs them with the rest. `tests/t_venc_rc_i6c.c`
+tests the rate-control builder, a pure function, on its own, in the same runs. The
 `Infinity6C` workflow builds `PLATFORM=INFINITY6C` with
 `arm-linux-gnueabihf-gcc` under `-Werror`, ABI check first, and runs
 `test-i6c` on every pull request and push to `main`.
