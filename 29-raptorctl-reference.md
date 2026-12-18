@@ -474,11 +474,12 @@ unchanged.
 |-------|---------|
 | `recording`, `clip` | Continuous recording on; event clip wanted. In `motion` mode `recording` is the clip's trigger: an event writes the clip only, no segment |
 | `enabled` | Recording is switched on: `[recording] enabled` at start, then `enable`/`disable`. False on a timelapse-only rmr, and `start`/`resume` are refused while it is |
+| `stalled` | What is wanted now (segments, or a clip while its trigger holds) is not reaching the storage: it is not writable, or a file failed to open, write, sync or close and no sync or close queued since has run clean (a sync tick, or with `sync_interval_ms = 0` a later file's close, so it can lag recovery by one sync interval or one file). Also true after recording stopped on a full card that does not loop, until the next `enable`, `disable`, `pause` or `resume`. False while nothing is wanted: recording off, `pause`, or `motion` waiting for a trigger (`both` still wants its segments). Covers segments and clips, not the timelapse; a card too slow to keep up shows in each track's `card_drops`, not here |
 | `mode` | `continuous`, `motion` or `both` |
 | `file`, `frames`, `dropped`, `bytes`, `frames_lost` | The first stream's current segment path, frames and bytes written to it, frames dropped (ring overflow waits for a keyframe), and source frames that never reached a file (`src_seq` gaps) |
 | `sign`, `sei_timecode`, `gps`, `timelapse` | Signing on, SEI timecodes on, telematics ring attached, timelapse on |
 | `io_pending_kb`, `io_peak_kb` | Writer-thread backlog now and at its peak |
-| `tracks` | One entry per recorded stream (`[recording] streams`), first stream first: `ring`, `tag` (file suffix, empty on the first), `active` (frames arriving; false while the ring is missing or silent for 2 s), `file`, `frames`, `dropped`, `bytes`, `frames_lost`, `clip` (open clip path, empty when none) |
+| `tracks` | One entry per recorded stream (`[recording] streams`), first stream first: `ring`, `tag` (file suffix, empty on the first), `active` (frames arriving; false while the ring is missing or silent for 2 s), `file`, `frames`, `dropped`, `bytes`, `frames_lost`, `card_drops` (frames dropped because the card fell behind), `clip` (open clip path, empty when none), `stalled` (as above, for this stream: storage that is not writable stalls every stream; a failure of the stream's own files counts only while it has frames coming). The top-level `stalled` is true when any stream's is (or after the full-card stop), and comes before `tracks` |
 
 The top-level `file`/`frames`/`dropped`/`bytes`/`frames_lost` always
 describe the first stream, so one-stream tools read them unchanged.
