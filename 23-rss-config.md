@@ -712,6 +712,7 @@ Media recording to SD card for RMR.
 | `sync_interval_ms` | int | `10000` | `fdatasync` the open segment and clip (with their GPS index) this often; a power cut loses at most about this much, and a pulled or failing card is noticed within it (a `write()` to a card that went away still succeeds into the page cache; only a sync reports it). `0` syncs only at close. Measured on a T31X at 1080p30, 3 Mbit/s: no dropped frames and no extra backlog, iowait 0.09% -> 0.49%. The NT98529 dashcam config sets `1000` |
 | `write_buffer_kb` | int | `1024` | Recording I/O runs on a writer thread behind this much buffer (256-65536), so a stalled card or share delays writes instead of dropping frames. Held for rmr's lifetime; the NT98529 dashcam config sets `4096` for front + rear |
 | `gps` | bool | `true` | Embed RTD's `telematics` records (GPS, g-sensor) as indexed dashcam GPS boxes, readable by `exiftool -ee` and GPX converters; `rverify -g` lists them with their signature verdict. A segment or clip gets the GPS box only when RTD's ring is attached as it opens, so without RTD recordings are unchanged |
+| `catalog` | bool | `true` | Write one line per closed recording to `<storage_path>/index/YYYY-MM-DD.idx` (raptor's `rmr/CATALOG.md`); `raptorctl rmr catalog-*` reads and repairs it |
 
 **Provenance signing:** every segment and clip carries a chain of
 164-byte `uuid` signature boxes: a genesis box over the init segment

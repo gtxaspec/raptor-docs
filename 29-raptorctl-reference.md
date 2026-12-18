@@ -457,6 +457,30 @@ this makes the whole day/night policy runtime-tunable; only the wiring
 | `timelapse-disable` | Disable timelapse and close the current file |
 | `timelapse-set <key> <value>` | Set `interval` or `playback_fps` live (a rate change rotates the file) |
 | `timelapse-snap` | Capture one timelapse sample immediately |
+| `catalog-status` | The recording catalog: whether it is on, recordings with no line (`unindexed_days`, `unindexed_files`) and the latest 32 of those days (`unindexed_day_keys`, `unindexed_day_keys_cut` when there are more), the running job and its progress, the last job's result. From memory, with no walk of the card |
+| `catalog-index` | Start the index job: add a line for each recording that has none. Replies when the job is queued; poll `catalog-status` |
+| `catalog-rebuild` | Start the rebuild job: check every day file against the files on the card and rewrite the ones that differ. Replies when queued |
+
+The catalog is one text line per closed recording (start, length, size,
+kind, stream, tag, path) in `<storage_path>/index/YYYY-MM-DD.idx`, so a
+page or a shell can list and search recordings without walking the
+folders. rmr only appends: a deleted recording's line stays until the
+next `catalog-rebuild`, or the next `catalog-index` that rewrites its
+day (a day with a recording that has no line), and readers skip a line
+whose file is gone. A day file whose recordings are all gone (retention
+emptied the day) is removed by the next `catalog-index`, which rmr
+starts itself when retention deletes the day's last recording, or when
+its count at start-up finds such a day. A recording rmr did not close (a
+crash, a power cut) has no line until an index: rmr starts
+`catalog-index` itself when its count at start-up finds such files, and
+until then `catalog-status` lists the days whose day file lacks
+recordings, which a reader also reads from their folders. rmr does not
+watch the card slot: a card changed, or put in after rmr started, is
+counted (and indexed) at the next `catalog-status`. The format, the
+reader's rules and the jobs are in raptor's `rmr/CATALOG.md`.
+`catalog-index` and `catalog-rebuild` can answer
+`{"status":"error","reason":...}` with exit 0: `catalog is off`,
+`a job is running`, `no storage`, `cannot start the job`.
 
 `raptorctl test-motion [sec]` sends `start`, waits, then `stop`, and exits
 1 when rmr refuses the `start`. On a camera that runs rmr for the timelapse
