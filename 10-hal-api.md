@@ -1317,7 +1317,7 @@ typedef struct rss_hal_ops {
      * set_ae_comp: AE compensation [0..255]. T20/T23/T30/T31.
      * set_max_again: max analog gain. T20-T31.
      * set_max_dgain: max digital gain. T20-T31.
-     * set_highlight_depress: highlight suppression [0..255]. T20-T31.
+     * set_highlight_depress: highlight suppression [0..255]. T20-T31, Infinity6C.
      */
     int (*isp_set_sinter_strength)(void *ctx, int val);
     int (*isp_set_temper_strength)(void *ctx, int val);
