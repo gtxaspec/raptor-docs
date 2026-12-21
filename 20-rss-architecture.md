@@ -2499,6 +2499,7 @@ audio = true
 segment_minutes = 5
 storage_path = /mnt/mmcblk0p1/raptor
 max_storage_mb = 0            # 0 = unlimited
+min_free_pct = 10             # loop: keep this share of the card free (0 = off)
 prebuffer_sec = 5             # seconds of pre-event footage in motion clips (0-5)
 clip_length_sec = 60          # motion clip max duration before rotation
 clip_max_mb = 100             # max total clip storage
