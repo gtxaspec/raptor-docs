@@ -23,6 +23,7 @@ Ring buffers live in `/dev/shm/` with the prefix `rss_ring_`. The
 | `s1_jpeg0` | RVD | Sensor 1 JPEG (multi-sensor only) |
 | `stream2` | RVD | Optional extra video stream (`[stream2]`; `ring` renames it, `s1_` prefix on sensor 1). On demand, see below |
 | `speaker` | RWD | Backchannel audio (written by WebRTC clients) |
+| `nn` | RVD | Raw NV12 frames of the sub stream for an NN daemon (`[motion] algorithm = ring`). Public, versioned contract: see [section 9](#9-the-nn-ring-public-contract). On demand, so `rss_ring_acquire` the ring |
 
 RFS (file source) creates the same ring names when acting as the
 video source on A1 or for file playback.
@@ -319,7 +320,7 @@ The ring header carries stream metadata set by the producer:
 | Field | Description |
 |-------|-------------|
 | `stream_id` | `0`=main, `1`=sub, `0x10`=audio, `0x20`+=JPEG |
-| `codec` | Video: `0`=H.264, `1`=H.265, `2`=JPEG. Audio: RTP PT (`0`=PCMU, `8`=PCMA, `11`=L16, `97`=AAC, `111`=Opus) |
+| `codec` | Video: `0`=H.264, `1`=H.265, `2`=JPEG, `3`=MJPEG, `4`=NV12 (raw frames, `RSS_CODEC_NV12`, the `nn` ring). Audio: RTP PT (`0`=PCMU, `8`=PCMA, `11`=L16, `97`=AAC, `111`=Opus) |
 | `width`, `height` | Video resolution (0 for audio) |
 | `fps_num`, `fps_den` | Frame rate fraction (e.g., 25/1). Audio: sample rate in `fps_num`, 1 in `fps_den` |
 | `profile`, `level` | H.264 profile/level IDC (0 for audio/JPEG) |
@@ -485,9 +486,80 @@ streaming.
 Audio frames are raw codec output: PCM samples (big-endian for
 L16), G.711 bytes, AAC ADTS frames, or Opus packets.
 
+NV12 frames (`codec` 4, the `nn` ring) are raw pictures, not encoded
+data: see section 9.
+
 ---
 
-## 9. Threading
+## 9. The `nn` Ring (public contract)
+
+With `[motion] algorithm = ring`, RVD runs no model: it publishes the
+sub stream's raw frames on the `nn` ring, and an NN daemon (rai) reads
+them, runs the model and answers `ivs-status` / `ivs-detections` on its
+own socket. The design is in
+[32 - NN Pipeline](32-nn-pipeline-design.md).
+
+This ring is one of the two **public, versioned contracts** of the NN
+pipeline (32, section 3; the other is `rai.sock`). Something other than
+RVD may produce it, and something other than rai may read it: a
+streamer outside Raptor that writes this format can feed rai. A field
+is added, never renamed or removed, and a change to the format is a
+change to that design note first.
+
+### Format
+
+| Field | Value |
+|-------|-------|
+| Ring name | `nn` (an extra stream cannot take this name) |
+| `codec` | `RSS_CODEC_NV12` (`4`) |
+| `stream_id` | `1` (the sub stream) |
+| `width`, `height` | The sub stream's resolution |
+| `fps_num` / `fps_den` | `1000` / `detect_interval_ms`. With `detect_interval_ms = 0` (every frame) it is the sub stream's own rate |
+| `profile`, `level` | `0` |
+| Frame payload | One NV12 picture, **packed**: stride = width, no padding. The Y plane (`width * height` bytes), then the interleaved UV plane (`width * height / 2` bytes), so every frame is `width * height * 3 / 2` bytes |
+| Slots | 2, sized for two frames: a reader wants the newest frame, not a backlog |
+
+Per slot:
+
+| Field | Value |
+|-------|-------|
+| `timestamp` | RVD's monotonic clock (`rss_timestamp_us()`) when the frame is copied to the ring |
+| `is_key` | Always `1`: every frame stands alone |
+| `nal_type` | `0` |
+| `src_seq` | `RSS_SRC_SEQ_NONE`: no loss accounting on this ring |
+
+The producer publishes no UTC mapping, so `rss_ring_get_utc()` returns
+`-ENOENT` here.
+
+### Rate and demand
+
+- **At most one frame per `detect_interval_ms`.** RVD takes every sub
+  stream frame and releases it at once (holding frames stalls the
+  encoders); it copies one to the ring only when the interval is up.
+- **Nothing without a reader.** A frame is copied only while
+  `rss_ring_reader_count()` is above zero, so a reader that opens the
+  ring without `rss_ring_acquire()` waits forever on an idle ring.
+  Frames skipped for want of a reader do not use the interval up: the
+  first frame after a reader acquires goes out at once.
+
+### Reading it
+
+- Size the buffer from the header: `width * height * 3 / 2`, or
+  `rss_ring_max_frame_size()`. Check `codec == RSS_CODEC_NV12` and
+  `length == width * height * 3 / 2` before using a frame.
+- `RSS_EOVERFLOW` only means a frame was lapped: keep reading.
+  `rss_ring_request_idr()` does nothing on this ring.
+- The geometry does not change while the ring lives: RVD refuses
+  `set-resolution` on the sub stream while it publishes. A new size
+  comes with a new ring after an RVD restart, so handle
+  `rss_ring_stale()` as in section 3 and re-read the header after a
+  reopen.
+- `ringdump nn` prints the header (`NV12 (4)`); `ringdump nn -d -n 1 -s > frame.nv12`
+  dumps one raw frame.
+
+---
+
+## 10. Threading
 
 - `rss_ring_open` / `rss_ring_close` are not thread-safe for the
   same ring handle. Open one handle per thread.
