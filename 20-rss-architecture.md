@@ -999,9 +999,11 @@ These daemons control hardware peripherals and do not process frame data.
   - `persondet` — person detection via `libpersonDet_inf.so` + `libjzdl.so`
   - `yolo` — JZDL standalone YOLOv5 multi-class inference via
     `libjzdl.m.so` + model file
-  All backends produce the same `ivs-status` and `ivs-detections`
-  responses. RMD is backend-agnostic — it only reads motion/person
-  state from RVD. See [28-ivs-detection.md](28-ivs-detection.md) for
+  With `algorithm = ring` RVD detects nothing itself: the NN daemon, RAI,
+  does, on the frames RVD publishes. All backends produce the same
+  `ivs-status` and `ivs-detections` responses. RMD is backend-agnostic — it
+  only reads motion/person state from RVD, or from RAI with
+  `algorithm = ring`. See [28-ivs-detection.md](28-ivs-detection.md) for
   algorithm details.
 - **Grid-based ROI** (move algorithm): Default 4x4 grid (16 zones,
   configurable via `grid = NxN`). Each zone reports motion independently.
@@ -1010,14 +1012,15 @@ These daemons control hardware peripherals and do not process frame data.
 - **Startup sequence**: RMD waits for RVD's IVS to become active
   (polls `ivs-status` until `active=true`), then applies motion config
   to RVD (`ivs-set-sensitivity`, `ivs-set-skip-frames`) before entering
-  the main detection loop.
+  the main detection loop. With `algorithm = ring` it does neither: RAI's
+  model has no such settings, and RAI may come and go.
 - **State machine**:
   - IDLE → ACTIVE: motion detected → start recording, assert GPIO
   - ACTIVE → ACTIVE: continued motion (reset cooldown timer)
   - ACTIVE → COOLDOWN: motion stops → start cooldown timer
   - COOLDOWN → IDLE: cooldown expired → stop recording, deassert GPIO
   - COOLDOWN → ACTIVE: motion resumes → cancel cooldown
-- **Person tracking**: When persondet or yolo is active, RMD tracks
+- **Person tracking**: With persondet, yolo or ring, RMD tracks
   `person_count` from the `ivs-status` response and reports it via its
   own control socket.
 - **Actions**:
@@ -1027,12 +1030,14 @@ These daemons control hardware peripherals and do not process frame data.
 - **Control commands**:
   - `status` (default) — state, recording, sensitivity, skip_frames, persons
   - `sensitivity` — set sensitivity and relay to RVD `ivs-set-sensitivity`
-  - `skip-frames` — set skip count and relay to RVD `ivs-set-skip-frames`
+  - `skip-frames` — set skip count and relay to RVD `ivs-set-skip-frames`;
+    neither has an effect with `algorithm = ring`
   - Common commands: `config-get`, `config-get-section`, `config-save`
 - **HAL dependency**: None. Pure IPC consumer (same as RIC, RSD, RMR).
 - **Dependencies**: librss_ipc (control socket client), librss_common
   (config, logging, cJSON for ctrl command building).
-- **IPC**: Polls RVD `ivs-status` every `poll_interval_ms` (default 500ms).
+- **IPC**: Polls `ivs-status` every `poll_interval_ms` (default 500ms), from
+  RVD, or from RAI (`rai.sock`) with `algorithm = ring`.
   Own control socket at `/var/run/rss/rmd.sock`.
 - **Why separate**: Motion detection policy (cooldown, actions, sensitivity)
   is independent of the IVS hardware pipeline. RMD can be restarted or

@@ -12,9 +12,11 @@ Video Services) pipeline. Three algorithms are available:
 - **yolo** — JZDL standalone YOLOv5 inference for multi-class detection
   (requires `libjzdl.m.so` + model file)
 
-All algorithms store results in the same `rss_ivs_detect_result_t`
-structure. ROD draws bounding boxes on the sub-stream OSD overlay.
-RMD polls detection state for recording triggers.
+These store results in the same `rss_ivs_detect_result_t` structure. A
+fourth way, `algorithm = ring`, leaves detection to the NN daemon, RAI
+(`[rai] enabled = true`): RVD only publishes the sub-stream's frames, and
+RMD and ROD ask RAI for the results. ROD draws bounding boxes on the
+sub-stream OSD overlay. RMD polls detection state for recording triggers.
 
 ---
 
@@ -53,7 +55,7 @@ Full `[motion]` config section with defaults:
 [motion]
 # General
 enabled = false
-algorithm = move              # move, base_move, persondet, yolo
+algorithm = move              # move, base_move, persondet, yolo, ring
 sensitivity = 2               # move: 0-4, persondet: 0-5
 skip_frames = 5               # frames to skip between evaluations
 cooldown_sec = 10             # seconds to suppress after detection
@@ -168,9 +170,18 @@ YOLOv5s variants.
 ## OSD Bounding Box Overlay
 
 ROD creates a full sub-stream (640x360) BGRA overlay region at
-position (0,0). It polls RVD's `ivs-detections` control command every
-500ms and draws green 2px rectangle outlines for each active
-detection.
+position (0,0). It polls the `ivs-detections` control command every
+500ms, from RVD, or from RAI with `algorithm = ring`, and draws green 2px
+rectangle outlines for each active detection. Boxes go after 2 s without an
+answer.
+
+The region takes a whole frame of media memory, and ROD's two buffers take
+two BGRA frames in `/dev/shm`. Declared hidden (`[osd.detect]` with
+`type = overlay`, `sub_only = true`, `visible = false`), it takes nothing in
+`/dev/shm` until `raptorctl rod show-element detect`, and on Infinity6C no
+media memory either. Hiding it again blanks it and keeps the memory. On
+Ingenic the OSD pool below is sized for it at startup
+all the same.
 
 The overlay has a transparent background — it composites over the
 encoded video without obscuring the scene.
@@ -192,6 +203,8 @@ The pool size is determined at startup from the config and passed to
 ---
 
 ## Control Commands
+
+With `algorithm = ring`, ask `rai` instead of `rvd`: RVD's answers stay empty.
 
 ### ivs-status
 

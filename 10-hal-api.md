@@ -1915,10 +1915,11 @@ When a daemon calls a HAL function for an unsupported feature:
 
 ## 10. Neural Network API (`raptor_hal_nn.h`)
 
-`libraptor_hal_nn.a` runs a model: tensors in, tensors out. It needs no
+`libraptor_hal_nn.a` runs a model: tensors in, tensors out. It links no
 IMP or other vendor SDK, so any process can link it (rvd today, through
 the `hal_jzdl_*` shim; `rai` next) and it builds and runs on the host for
-tests. Where it sits in the pipeline: [32-nn-pipeline-design.md](32-nn-pipeline-design.md).
+tests. Only the `ipu` backend needs a vendor library, SigmaStar's, which it
+opens at run time. Where it sits in the pipeline: [32-nn-pipeline-design.md](32-nn-pipeline-design.md).
 
 ```c
 rss_nn_t *nn = hal_nn_load("model.bin");          /* backend chosen by the file */
@@ -1977,8 +1978,9 @@ Separate steps, so a model that is not a detector needs neither.
 | Backend | Build | Platforms |
 |---|---|---|
 | ojzdl (open, CPU SIMD) | `OJZDL=1` | T31 (MXU2), T41 (MXU3) |
+| ipu (the SoC's IPU) | `IPUD=1` | Infinity6C (SSC377, SSC378); see [11-hal-internals.md](11-hal-internals.md#11-the-sigmastar-infinity6c-backend), 11.8 |
 
 The backend vtable is internal (`src/hal_nn_internal.h`): a new engine
 (onna for the T41 NNA, #25) is one entry in `src/hal_nn.c`, with no API
-change. Novatek and Infinity6C build no NN archive.
+change. Novatek builds no NN archive, and Infinity6C only with `IPUD=1`.
 
