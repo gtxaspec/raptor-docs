@@ -509,7 +509,7 @@ capture time. RHD's `status` reports `exif_timestamp` and
 
 | Command | Description |
 |---------|-------------|
-| `status` | Cameras: `type`, `ip`, `mac`, `slot`, `state` (connecting, streaming, error), `codec`, `fw`, `sessions`, `error`; per stream `width`, `height`, `fps`, `frames`, `keyframes`, `bytes`, `dropped` |
+| `status` | Cameras: `type`, `ip`, `mac`, `slot`, `state` (connecting, streaming, error), `codec`, `fw`, `sessions`, `error`; per stream `width`, `height`, `fps`, `frames`, `keyframes`, `bytes`, `dropped`, `camera_restarts`. For an `rtsp` camera `fw` is always empty, and `ip` and `mac` are unless configured |
 | `reconnect [n]` | New session for camera n, all cameras without n (`restart` restarts the daemon) |
 
 ---

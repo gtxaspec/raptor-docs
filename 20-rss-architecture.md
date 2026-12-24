@@ -1082,8 +1082,9 @@ These daemons control hardware peripherals and do not process frame data.
 
 - **Role**: external cameras as extra sensors. A camera in slot N
   publishes already-encoded video into `sN_main` / `sN_sub`, so RSD,
-  RWD and RMR use it like an on-board second sensor. First camera type:
-  Novatek EthCam rear modules over Ethernet (dashcams).
+  RWD and RMR use it like an on-board second sensor. Camera types:
+  Novatek EthCam rear modules over Ethernet (dashcams), and network
+  cameras over RTSP.
 - **Structure**: a camera-neutral core (rings, timestamps, `src_seq`,
   UTC mapping, stall detection, reconnects, the camera link) and one
   driver per camera type (`rcd_driver_t` in `rcd/rcd.h`); one thread

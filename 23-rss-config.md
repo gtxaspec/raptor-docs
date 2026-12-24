@@ -828,13 +828,16 @@ External cameras (RCD), each published as an extra sensor in slot 1 or 2
 | Key | Type | Default | Description |
 |-----|------|---------|-------------|
 | `enabled` | bool | `false` | |
-| `type` | string | `ethcam` | Driver: `ethcam` (Novatek EthCam rear module) |
-| `ip` | string | -- | Camera address; with `mac` also its DHCP lease |
+| `type` | string | `ethcam` | Driver: `ethcam` (Novatek EthCam rear module) or `rtsp` (a network camera over RTSP) |
+| `ip` | string | -- | Camera address; with `mac` also its DHCP lease. `rtsp` does not need it |
 | `mac` | string | -- | `aa:bb:cc:dd:ee:ff`; EthCam MACs come from the chip ID |
 | `slot` | int | N | Sensor slot 1 or 2; one camera per slot |
-| `codec` | string | `h264` | `h264` or `h265` |
+| `codec` | string | `h265` | `h264` or `h265`. `rtsp` ignores it and uses the stream's own |
 | `sub` | bool | `true` | Also the display stream (`sN_sub`) |
-| `main_data_mb` / `sub_data_mb` | int | `3` / `1` | Ring data sizes |
+| `main_data_mb` / `sub_data_mb` | int | `3` / `1` | Ring data sizes. A frame larger than its ring is dropped |
+| `url` | string | -- | `rtsp` only, required: the main stream, `rtsp://[user:pass@]host[:port]/path`. Stored in clear text, password included |
+| `sub_url` | string | -- | `rtsp` only: the sub stream, used when `sub = true` |
+| `main_frame_kb` / `sub_frame_kb` | int | `1024` / `256` | `rtsp` only: the largest encoded frame taken, 16 to 8192; outside that the camera is not started, and the log names the key. Keep it well below the ring size |
 
 ---
 
