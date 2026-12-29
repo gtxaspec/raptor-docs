@@ -43,6 +43,20 @@ FrameSource ch1 (sub-stream 640x360)
 - OSD pool dynamically sized from config before HAL init (448KB base,
   +920KB with detection overlay)
 
+### Backends without a framesource
+
+A backend that has no framesource (Novatek, HiSilicon) takes rvd's
+`has_framesource == false` init path. Motion starts there when two things
+hold: the HAL reports `has_ivs`, and a second stream exists, because IVS
+reads that stream's frame size. If either fails, rvd logs `This backend has
+no IVS; motion is disabled` and the pipeline starts without it. If
+`rvd_ivs_start` fails after the streams are up, rvd logs a warning and
+motion stays off; the streams keep running.
+
+Novatek has no IVS ops, so it stays off there. The HiSilicon backend
+publishes them, and its motion is a software luma difference on the sub
+stream (see [11-hal-internals.md](11-hal-internals.md#12-the-hisilicon-hi3516cv6xx-backend)).
+
 ---
 
 ## Configuration
