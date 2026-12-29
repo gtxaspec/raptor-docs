@@ -159,7 +159,7 @@ For multi-sensor, use `[sensor1_stream0]`, `[sensor1_stream1]`, etc.
 | Key | Type | Default (stream0 / stream1) | Description |
 |-----|------|-----------------------------|-------------|
 | `enabled` | bool | `true` | Enable this stream (stream1 only) |
-| `width` | int | sensor_w / `640` | Frame width |
+| `width` | int | sensor_w / `640` | Frame width. Infinity6C: at most 2048 for a sub or extra stream cascaded off the main ([11-hal-internals.md](11-hal-internals.md#116-capabilities)) |
 | `height` | int | sensor_h / `360` | Frame height |
 | `fps` | int | `25` | Frames per second |
 | `codec` | string | `h264` | Codec: `h264`, `h265`/`hevc`, `jpeg`/`mjpeg` |

@@ -972,6 +972,14 @@ regions in four groups; framesource, OSD and JPEG. No rotation, no
 `has_gop_attr`, no sinter, no colour-to-grey, no IVS. The knob caps are in
 [12-hal-caps.md](12-hal-caps.md#64-infinity6c).
 
+A stream cascaded off the main's ring (11.4) is at most 2048 wide. MI takes a
+wider one, and then every H.26x stream stops until a reboot, so `bind` refuses
+it with `RSS_ERR_INVAL` and logs the size and the limit. rvd does not start
+with a `[stream1]` that wide, drops an extra stream that wide, and answers a
+live `set-resolution` to such a width with an error and puts the old size
+back. The limit was measured on the SSC377D and the SSC378DE; the check
+applies to every Infinity6C chip.
+
 ### 11.7 Environment variables
 
 The backend reads a few settings from the environment of the daemon that
