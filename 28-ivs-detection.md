@@ -77,10 +77,14 @@ det_distance = 2              # detection distance index (0=6m 1=8m 2=10m 3=11m 
 motion_trigger = true         # require move pre-trigger before persondet inference
 
 # yolo algorithm
-model = /usr/share/models/magik_model_yolov5.bin
+model = /usr/share/models/magik_model_yolov5.bin   # a file name alone: /usr/share/models/<name>
+# model_sha256 =             # the model's SHA-256; needed for a model found on a card
 num_classes = 4               # number of classes in the model
 conf_threshold = 40           # confidence threshold (0-100)
 nms_threshold = 50            # NMS IoU threshold (0-100)
+
+[rai]
+# model_search = image        # image, card (hash-checked) or card-any (unchecked, warned)
 ```
 
 ---
@@ -158,6 +162,14 @@ Requirements:
 - `libjzdl.m.so` (609KB)
 - Model file (870KB), default path
   `/usr/share/models/magik_model_yolov5.bin`
+
+A model on a card: put it in a `models` folder at the card's top and
+set `[rai] model_search = card` with the model's SHA-256 in
+`[motion] model_sha256`. rvd then finds it by name on whatever device
+the card mounts as (`/mnt/*/models`) when `model` is not in the image.
+Without the hash a card's model is refused; `model_search = card-any`
+loads it unchecked and logs a warning at every load. By default no card
+is searched ([32-nn-pipeline-design.md](32-nn-pipeline-design.md) §5).
 
 Drop-in model support: any YOLOv5s model converted via Ingenic
 TransformKit works — the anchor and stride layout is standard across
