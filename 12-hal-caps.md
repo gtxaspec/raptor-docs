@@ -895,6 +895,8 @@ HAL publishes no range for it rather than a guessed one.
 - **v4l2 (`V4L2_OPENIMP`):** takes IMP's ops table, the caps above
   included.
 - **SigmaStar Infinity6C (`INFINITY6C`):** caps in MI's own units, below.
+- **HiSilicon (`HI3516CV6XX`):** no caps. Its `isp_get_knob_caps` is NULL, so
+  every knob answers `RSS_ERR_NOTSUP`, as on Novatek.
 
 ### 6.4 Infinity6C
 

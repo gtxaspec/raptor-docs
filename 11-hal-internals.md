@@ -995,3 +995,109 @@ ASan and UBSan: `make -C tests test-i6c` (needs `sigmastar-mi-headers`, not
 `Infinity6C` workflow builds `PLATFORM=INFINITY6C` with
 `arm-linux-gnueabihf-gcc` under `-Werror`, ABI check first, and runs
 `test-i6c` on every pull request and push to `main`.
+
+---
+
+## 12. The HiSilicon Hi3516CV6xx Backend
+
+`PLATFORM=HI3516CV6XX` builds raptor-hal for the HiSilicon Hi3516CV6xx
+family over HiSilicon's MPP libraries. It has been run on the Hi3516CV610
+only. Like the Novatek and Infinity6C backends it is self-contained: it
+never includes `hal_internal.h` or the Ingenic headers, and nothing in
+sections 1 to 10 applies to it.
+
+### 12.1 Files
+
+The whole backend is one file, `raptor-hal/src/hisilicon/hal_hisilicon.c`.
+It is a sensor table, then the MPP loader, the pipeline, the encoders, OSD,
+motion and audio.
+
+### 12.2 How it reaches MPP
+
+The backend links no vendor library. The MPP libraries (`libss_mpi*.so`,
+`libot_mpi_isp.so`) and the sensor library are opened with `dlopen`, and
+their entry points bound from one table. The sensor library is
+`libsns_<sensor>.so` in `/usr/lib/sensors`; `RSS_HISI_SENSOR_DIR` names
+another directory. The vendor libraries are musl, soft-float ELF, so a
+process that uses this backend must run on a musl softfp userland.
+
+The build needs the MPP headers only. They come from an `openhisilicon`
+tree named by `HISILICON_SDK` (default `../openhisilicon`):
+
+```sh
+make PLATFORM=HI3516CV6XX HISILICON_SDK=/path/to/openhisilicon \
+     CROSS_COMPILE=arm-linux-gnueabihf-
+```
+
+### 12.3 The datapath
+
+MIPI -> VI -> ISP -> VPSS group. Each encoder channel owns one VPSS output
+channel and one VENC channel bound to it. There is no framesource: `init`
+brings up MIPI, VI, ISP and the video buffer pool, and
+`enc_create_channel` builds the VPSS and VENC channels. rvd takes its
+`has_framesource == false` path, as on Novatek. The pool holds two blocks of
+the full sensor frame.
+
+### 12.4 What the backend does
+
+| Area | Implemented |
+|---|---|
+| Video | H.264 and H.265, CBR and VBR, IDR request |
+| JPEG | Snapshots from a JPEG encoder channel, with the OSD burned in |
+| Orientation | `hflip` and `vflip` in VPSS (the OS04D10 library has no flip hook) |
+| OSD | Regions over `RGN` on the encoder channel, ARGB1555 |
+| Motion | The IVS ops, in software: a luma difference between frames of the sub stream |
+| Audio | Capture and playback through the SoC's inner codec |
+| Speaker | An amp enable line on a gpio, from the board file, on while audio output runs |
+
+Every op the backend does not implement is NULL and answers
+`RSS_ERR_NOTSUP`: IR-cut, ISP tuning (including the knob caps), WDR, the
+privacy mask (`RSS_OSD_COVER`), `ao_flush_buf`, `ao_soft_mute`, and more than
+one sensor.
+
+### 12.5 Capabilities
+
+`soc_name` is `HI3516CV6XX`, `sdk_version` is `MPP`. No framesource
+channels (`max_fs_channels` is 0), four encoder channels (two video, then
+up to two JPEG snapshot channels), 16 OSD regions, one sensor. H.265, JPEG, OSD, `has_set_bitrate` and
+`has_ivs` are true. There is no audio process library.
+
+### 12.6 Board file and environment variables
+
+The speaker amp is board data. The backend reads `/etc/hisi-board.conf` once,
+when audio output starts. With no file, or no `spk_gpio`, there is no amp line.
+
+| Key | Meaning | Default |
+|---|---|---|
+| `spk_gpio=<n>` | The sysfs gpio of the speaker amp enable line. The backend exports it and sets it as an output when audio output starts. | none |
+| `spk_active_low=<0\|1>` | `1` when the amp is on at level 0. The line goes to the other level when audio output stops. | `0` |
+
+The backend reads the settings below from the environment of the daemon that
+creates the HAL context, for the same reason as the Infinity6C ones in 11.7:
+`raptor.conf` cannot pass a backend setting to the HAL. Put them in
+`/etc/default/raptor`. Unset, each leaves the default.
+
+| Variable | Meaning | Default | Valid values |
+|---|---|---|---|
+| `RSS_HISI_SPK_GPIO` | Overrides `spk_gpio`. | board file | A gpio number. `-1` leaves the line alone. |
+| `RSS_HISI_SPK_ON` | Overrides `spk_active_low`: the level that turns the amp on. | board file | `0` or `1` |
+| `RSS_HISI_REF_SHARE` | Shared reconstruction buffers for the video encoders. Sharing saves one 3.8 MB buffer at 2560x1440. Without it, the 28 MB of video memory on the HQ-X06 has no room for the JPEG channel. | on | `0` turns it off. Any other value leaves it on. |
+| `RSS_HISI_VB_CNT` | Number of blocks in the video buffer pool. Three blocks failed encoder creation on a 28 MB pool. | `2` | A count. A board with more video memory can raise it. |
+| `RSS_HISI_SENSOR_DIR` | The directory that holds `libsns_<sensor>.so`. | `/usr/lib/sensors` | A path |
+
+On the HQ-X06 the board file has `spk_gpio=12`, the stock firmware's
+`speak_gpio = 12,0,0,1` (pin 12, high at init). A tone with the line low is
+silent there.
+
+### 12.7 Known limits
+
+- Run on one board only: the Ruision HQ-X06 (Hi3516CV610, OS04D10 sensor,
+  64 MiB of DRAM, about 30 MiB for Linux). No other sensor or Hi3516CV6xx
+  part has been tried. The sensor table has the OS04D10 only.
+- A JPEG of the 2560x1440 stream ran this board out of memory. Take
+  snapshots from the sub stream.
+- Motion is a software luma difference on the sub stream, not a hardware
+  detector.
+- No IR-cut, no ISP tuning, no WDR, no privacy mask, one sensor.
+- Microphone input has not been tested: the HQ-X06 has no microphone signal.
+- Three or more RTSP clients have not been tried.
