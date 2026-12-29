@@ -898,14 +898,16 @@ HAL publishes no range for it rather than a guessed one.
 
 ### 6.4 Infinity6C
 
-Seven knobs publish caps; `sharpness`, `hue`, `sinter`,
-`highlight_depress`, `dpc_strength` and `backlight_comp` have no setter and
-answer `RSS_ERR_NOTSUP`
+Ten knobs publish caps; `hue`, `sinter` and `dpc_strength` have no setter
+and answer `RSS_ERR_NOTSUP`
 ([11-hal-internals.md](11-hal-internals.md#115-what-answers-rss_err_notsup)).
 
 | Knob | MI field | `min` | `max` | `neutral` | `has_auto` | `enabled` | `overridden` |
 |---|---|---:|---:|---:|:---:|:---:|:---:|
-| `brightness`, `contrast`, `saturation` | composed into the colour transform | 0 | 100 | 50 | Y | (1) | (2) |
+| `brightness`, `contrast`, `saturation` | composed into the colour transform, or the modules of those names (2) | 0 | 100 | 50 | Y | (1) | (2) |
+| `sharpness` | Sharpness: the six pre-gains of each of the sixteen gain entries, scaled by value / 50 | 0 | 100 | 50 | Y | (5) | (5) |
+| `highlight_depress` | AE extended strategy: bright-tone offset down, in the AE's 10-bit luma | 0 | 255 | 0 | - | (6) | - |
+| `backlight_comp` | AE extended strategy: dark-tone offset up, in the AE's 10-bit luma | 0 | 255 | 0 | - | (6) | - |
 | `defog_strength` | Defog strength | 0 | 255 | 0 | Y | (3) | - |
 | `drc_strength` | WDR strength | 0 | 255 | 0 | Y | (3) | - |
 | `temper` | NR3D `TfStrY`, all sixteen gain entries | 0 | 127 | (4) | Y | (3) | - |
@@ -917,14 +919,56 @@ answer `RSS_ERR_NOTSUP`
   auto mode, or for the three composed knobs the tuning's own colour
   transform. `ae_comp` has no auto mode and refuses it with `RSS_ERR_INVAL`.
 - (1) **`enabled`** for the composed knobs: the tuning left a colour
-  transform to scale.
+  transform to scale; under the ColorTransEX preset, that knob's own vendor
+  module was read and recognised.
 - (2) **`overridden`**: a tuning that enables the ColorTransEX preset takes
-  the transform out of the path. While the preset is on, the three accept a
-  value and change nothing, and report `overridden`; the backend also says
-  so in the log at start.
+  the transform out of the path. The three then move MI's Brightness,
+  Contrast and Saturation modules instead, as curve knobs: each of the
+  sixteen per-gain auto entries moves about the tuning's own value
+  (brightness and contrast add `(value - 50)`, saturation scales by `value /
+  50`) and the module stays in auto. Contrast is then the vendor module's,
+  which also shifts the mean (on the GC8613 tuning about -11 Y at 80) rather
+  than pivoting on mid-grey as the transform does, the same as the vendor's
+  own contrast. A knob whose module cannot be read refuses the value with
+  that error and reports `overridden`. One whose module the tuning ships in
+  manual accepts the value, writes the auto entries the module does not
+  read, logs a warning, and reports `overridden`. The others are not
+  affected. The backend says which in the log at start.
 - (3) **`enabled`** is the module's live switch: setting a value switches
   the module on, auto hands the tuning's switch back. Before the first frame
   the tuning is not loaded, and `enabled` is assumed true.
 - (4) **`neutral`** is the tuning's own value, read once the tuning has
   loaded; before that, and with no tuning file, 64 for `temper` (the
   vendor's 1x) and 0 for `ae_comp`.
+- (5) **`sharpness`** never leaves auto, so the edge gain and weights the
+  manual block would swap in stay the tuning's. Once the ISP is live,
+  `enabled` is false when the module cannot be read or reads back a layout
+  the backend does not recognise (a field past its range); it then leaves
+  the module alone. A tuning that ships the module in manual mode reads none
+  of the entries the knob moves, and the knob reports `overridden`. The same
+  holds for each of the three colour knobs' modules under the preset, one
+  knob at a time. Each field is clamped to its range; saturation's scale is
+  instead capped where the tuning's tallest entry would leave its field, so
+  its curve keeps its shape.
+- (6) **`highlight_depress`, `backlight_comp`**: in target mode a set says
+  that the brightest (or darkest) share of the statistics should average to
+  its target; each point's Y threshold counts only in count mode. Highlight
+  writes its offset into every point of the tuning's bright-tone set; a
+  tuning with none gets one point (the brightest 4 % toward Y 40) in target
+  mode. Backlight writes a dark-tone set of its own while it is on (one
+  point, the darkest 30 % toward Y 80, target mode): the GC8613 tuning's
+  dark-tone set is a placeholder that an offset does not move. Each alone
+  sets the priority to its own tone, both together to 2 (the vendor IQ
+  tool's HDR auto), and backlight's target mode is the whole block's, so a
+  tuning that enables the strategy with another priority, or has a
+  count-mode bright-tone set, has those replaced while the knob is on. 0 for
+  both puts the tuning's own strategy block back. `enabled` is false once
+  the ISP is live if the strategy block could not be read. A large highlight
+  offset on a dark scene can lower the AE's luma enough for a day/night
+  daemon to read night.
+
+White balance is not a knob: `isp_set_wb` takes auto or manual gains (1024 =
+1x, up to 8191; a gain of 0 keeps the current one), and `isp_get_wb` returns
+the manual gains, or in auto the gains AWB has settled on. Auto hands back
+the tuning's own AWB mode (a colour-temperature manual mode included). The
+presets answer `RSS_ERR_NOTSUP`.
