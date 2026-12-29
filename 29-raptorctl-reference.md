@@ -449,7 +449,7 @@ this makes the whole day/night policy runtime-tunable; only the wiring
 | `stop` | Stop motion clip |
 | `pause` | Pause continuous recording; clips still start on events (parking) |
 | `resume` | Resume continuous recording after a `pause`. Refused with `recording is off` while recording is not enabled, so it never undoes a `disable` |
-| `lock [sec]` | Move the current and previous segment to `<root>/locked`, outside loop deletion; segments opened within `sec` after (default `lock_after_sec`, 0-3600) are locked too. Answers `locked` (files moved) and `after_sec`; `locking is off` when the locked tree could not be set up |
+| `lock [sec]` | Move the current and previous segment to `<root>/locked`, outside loop deletion; segments opened within `sec` after (default `lock_after_sec`, 0-3600) are locked too. Answers `locked` (files moved now), `pending` (files waiting for room, this lock's and any earlier lock's) and `after_sec`; `locking is off` when the locked tree could not be set up. On a full card see below |
 | `sign-status` | Provenance signing state + device key fingerprint |
 | `export-pubkey` | Ed25519 public key (hex) for `rverify -k` |
 | `timelapse-status` | Timelapse state, current file, frame and byte counts |
@@ -457,6 +457,19 @@ this makes the whole day/night policy runtime-tunable; only the wiring
 | `timelapse-disable` | Disable timelapse and close the current file |
 | `timelapse-set <key> <value>` | Set `interval` or `playback_fps` live (a rate change rotates the file) |
 | `timelapse-snap` | Capture one timelapse sample immediately |
+
+A lock on a full card: when a move finds no room (the locked tree's day
+or hour folder has to be made, or its directory needs a block) and
+`[recording] max_storage_mb` or `min_free_mb` is set, the lock frees room
+by that limit. A file it cannot move yet (a cleanup under way, or nothing
+yet to delete) waits, held open so the cleanup keeps it, is tried again
+every 0.5 s and logs `locked:` when it moves. Waiting ends 60 s after the
+last file started waiting (`card still full, not locked`), in standby
+(`no writable storage, not locked`) or when rmr stops (`rmr stopping, not
+locked`). Besides the current and previous segment, at most four files
+per stream wait; one more leaving that pair is given up (`too many
+waiting, not locked`). With neither limit set, a move that finds no room
+fails and logs `No space left on device`.
 
 `raptorctl test-motion [sec]` sends `start`, waits, then `stop`, and exits
 1 when rmr refuses the `start`. On a camera that runs rmr for the timelapse
