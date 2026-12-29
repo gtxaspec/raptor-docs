@@ -985,13 +985,16 @@ each leaves the backend's default.
 |---|---|---|---|
 | `RSS_I6C_OSD_PIXFMT` | Narrows the OSD pixel-format probe to one format, for bring-up. The probe creates and destroys a 2x2 region in each format in turn, once per process, and keeps the first `MI_RGN_Create` accepts. | unset: `ARGB4444`, then `ARGB1555` | `ARGB4444`, `ARGB1555`. Any other value matches no format: OSD answers `RSS_ERR_NOTSUP`, and each region rvd creates probes again and logs an error naming the two. |
 | `RSS_I6C_SCL_RING_DIV` | Depth of the ring between the scaler and the main stream's encoder, as a fraction of the frame. Too shallow, and the scaler laps an encoder that is busy with the sub or an IDR: main frames are lost, the stream turns to IDRs and MI's `RewindCnt` climbs (the count alone does not show this, as MI also counts retries that lose nothing). The ring takes about capture width x height x 1.5 / N bytes of MMA; leave it unset on a 64 MB board, where a deeper ring need not fail cleanly (on an SSC377, `2` hung the system). Read when the pipeline starts. | `4` (a quarter frame) | `1` (a whole frame), `2`, `4`. Any other value, an empty one included: a warning, and `4`. |
+| `RSS_I6C_SUB_SOURCE` | Where a second H.26x stream comes from. By default, the encoder's main-to-sub cascade off the main stream's ring. With `port`, a scaler port of its own (2, then 3, then 1), bound frame by frame, which keeps no whole main frame in MMA. | the cascade | `cascade`, `port`. Any other value: a warning, and the cascade. With `port` and no free port that takes the sub's width: a warning, and the cascade. |
+| `RSS_I6C_VENC_BUF_DIV` | The size of an H.26x channel's bitstream buffer: width x height / N, at least 1 MiB and at most width x height, so at 1920x1080 and below `4` gives the same size as `2`. A frame that does not fit is dropped, and the stream can stop until the rate control or the bitrate changes. JPEG and fixed-QP channels keep width x height, and a `buf_size` the config names wins. | `2` | `1` (width x height), `2`, `4`. Any other value: a warning, and `2`; the warning only on a channel the divisor sizes. |
 
 ### 11.8 Tests and CI
 
 `tests/test_*_i6c.c` include the real `src/infinity6c` sources with MI
 stubbed through the backend's function pointers, and run on the host under
 ASan and UBSan: `make -C tests test-i6c` (needs `sigmastar-mi-headers`, not
-`ingenic-headers`); `make -C tests test` runs them with the rest. The
+`ingenic-headers`); `make -C tests test` runs them with the rest. `tests/t_venc_buf_i6c.c`
+tests the bitstream buffer's size rule, a pure function, on its own, in the same runs. The
 `Infinity6C` workflow builds `PLATFORM=INFINITY6C` with
 `arm-linux-gnueabihf-gcc` under `-Werror`, ABI check first, and runs
 `test-i6c` on every pull request and push to `main`.
