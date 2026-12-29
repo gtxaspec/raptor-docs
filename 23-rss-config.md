@@ -21,6 +21,23 @@ single INI file. An example with all options (commented out) ships in
 - **Default path:** `/etc/raptor.conf` (compile-time `RSS_CONFIG_PATH`).
   Override with `-c <path>` on any daemon.
 
+### Settings Outside This File
+
+The SigmaStar Infinity6C backend takes a few settings from the
+environment, not from `raptor.conf`; no other backend has any. They go in
+`/etc/default/raptor`, which `S31raptor` exports to the daemons
+([20-rss-architecture.md](20-rss-architecture.md#44-environment-and-hooks));
+restart the stack after a change:
+
+```sh
+# /etc/default/raptor
+RSS_I6C_SCL_RING_DIV=4   # the default
+```
+
+The settings, all named `RSS_I6C_*`, with their defaults and valid values,
+are in
+[11-hal-internals.md](11-hal-internals.md#117-environment-variables).
+
 ### Auto-Population
 
 When a daemon reads a key that doesn't exist, the default value is
@@ -484,7 +501,7 @@ OSD global settings for ROD.
 | `isp_osd` | bool | `false` | Use ISP OSD instead of IPU OSD (T23/T32/T40/T41) |
 | `pool_kb` | int | `0` | rmem for OSD bitmaps, in KB, rounded up to 64 KB. `0` sizes it from the elements, at least 448 KB; a set value replaces both, floor included. Allocated twice on SoCs with an ISP OSD (T23), so a camera without OSD can win back memory here |
 | `font` | string | `/usr/share/fonts/default.ttf` | Font file path |
-| `font_size` | int | `24` | Default font size |
+| `font_size` | int | `24` | Default font size, in pixels on `[stream0]`; see [Sizes](#osd-sizes) |
 | `font_color` | string | `0xFFFFFFFF` | Default text color (BGRA hex) |
 | `font_stroke` | int | `1` | Default stroke width (0-5) |
 | `stroke_color` | string | `0xFF000000` | Default stroke color (BGRA hex) |
@@ -516,7 +533,7 @@ element. Elements can also be added/removed at runtime via raptorctl.
 |-----|------|---------|-------------|
 | `template` | string | (empty) | Text with `%time%`, `%uptime%`, `%hostname%` expansion |
 | `align` | string | (empty) | Text alignment: `left`, `center`, `right` |
-| `font_size` | int | `0` | Font size (0=use global) |
+| `font_size` | int | `0` | Font size, as in `[osd]` (0=use global) |
 | `max_chars` | int | `20` | SHM width sizing (max 128) |
 | `update` | string | `tick` | Update mode: `tick` (every second), `change` (on content change) |
 | `color` | string | (null) | Text color (BGRA hex, null=use global) |
@@ -528,8 +545,8 @@ element. Elements can also be added/removed at runtime via raptorctl.
 | Key | Type | Default | Description |
 |-----|------|---------|-------------|
 | `path` | string | (empty) | Path to raw BGRA image file |
-| `width` | int | `0` | Image width in pixels |
-| `height` | int | `0` | Image height in pixels |
+| `width` | int | `0` | Image width in pixels; must be the file's own |
+| `height` | int | `0` | Image height in pixels; must be the file's own |
 
 **Receipt element keys:**
 
@@ -541,6 +558,33 @@ element. Elements can also be added/removed at runtime via raptorctl.
 | `bg_color` | string | `0x80000000` | Background color (BGRA) |
 | `source` | string | (empty) | Input source: `fifo` or `uart` |
 | `device` | string | (empty) | FIFO or UART device path |
+
+#### OSD Sizes
+
+"The other streams" are the sub-streams and any further sensor's main.
+
+- **Text on `[stream0]`** is drawn at `font_size`, whatever the stream's
+  height. The default of 24 is about 1% of a 2160-line picture, so a 4K
+  main needs a larger value; 72 there has the proportions of 24 at 720
+  lines.
+- **Text on the other streams** is drawn at `font_size` x their height /
+  `[stream0]` height, at least 12. ROD reads the heights from this file
+  when it starts, not from the sensor, and a `[stream0] height` that is not
+  set counts as 1080. With any other main, set `width` and `height` in
+  `[stream0]`, or the text on the other streams can have the wrong size.
+- **An image on `[stream0]`** is not scaled. The file is raw BGRA with no
+  header, so its size must be exactly `width` x `height` x 4 bytes. With
+  any other size ROD logs `logo size mismatch` and that stream has no
+  image; with `width` or `height` not set it has none either, and nothing
+  is logged. For a larger logo, supply a larger file and set both to match.
+- **An image on the other streams** is always
+  `/usr/share/images/thingino_100x30.bgra` at 100x30, whatever `path`,
+  `width` and `height` say.
+- **On Ingenic**, larger text and images need room in the OSD pool
+  (`pool_kb`), whose size is fixed when RVD starts. An element that does
+  not fit is not drawn: set a larger `pool_kb` and restart the stack. The
+  size that `0` works out leaves out a further sensor's streams.
+- **On Novatek**, an element larger than 1920x128 is not drawn.
 
 ---
 

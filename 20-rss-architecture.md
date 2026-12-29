@@ -130,7 +130,7 @@ ring buffers. Exactly one instance of each runs per camera.
   - **Layer 3** (start/stop): FS enable/disable, encoder start/stop,
     encoder thread. `rvd_stream_start()` / `rvd_stream_stop()`.
   Hot restart enables runtime codec switch (H.264↔H.265), resolution
-  change, and OSD pool resize (for font size). Consumers (RSD/RWD/RMR)
+  change, and a new OSD font size (not a new pool size). Consumers (RSD/RWD/RMR)
   detect ring reconnection and adapt automatically. RSD disconnects
   clients on codec change (RTSP can't renegotiate SDP mid-session).
 - **IVS and hot restart**: The Ingenic SDK cannot recreate IVS channels
