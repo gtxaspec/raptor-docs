@@ -179,6 +179,12 @@ Detection overlay is restricted to the sub-stream (stream1). The main
 stream is not supported due to IPU OSD buffer size limits — a full
 1080p or higher BGRA overlay would exceed practical OSD pool budgets.
 
+RVD hides the overlay, declared as `[osd.detect]` or not, while its stream
+is under privacy, and draws the newest boxes when privacy ends. Detection
+goes on meanwhile. `raptorctl rod show-element detect` under privacy answers
+`ok` and takes effect when privacy ends; `hide-element` keeps the overlay
+hidden after it.
+
 OSD pool sizing:
 
 | Detection overlay | Pool size |
