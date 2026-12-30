@@ -547,6 +547,19 @@ sinks. Multiple consumers can attach to the same ring simultaneously.
   least 1 s old (`RHD_EVICT_MIN_AGE_MS`) is closed to make room, with a
   warning; streams, parked snapshots and replies being sent are never
   evicted.
+- **Snapshots**: a snapshot has no thread. The event loop writes at most
+  16 KB of it in each pass (`RHD_SEND_STEP`), because over TLS a whole
+  picture takes 0.3 s and more to encrypt, and `/audio` is served by the
+  same loop. Several snapshots at once are sent in turns. A step ends at
+  a multiple of 16 KB: mbedTLS wants a write it could not finish repeated
+  with the same length. A client is dropped after it has kept its
+  snapshot waiting for 3 s in all (`RHD_SEND_TIMEOUT_MS`); the time the
+  camera takes to encrypt does not count.
+- **Restarted producers**: while a client listens, an audio ring in which
+  nothing has been written for 2 s (`RHD_AUDIO_IDLE_MS`) is closed and
+  opened again, and every 2 s (`JPEG_SWEEP_MS`) RHD looks for JPEG rings
+  that were replaced or are missing. A restarted RAD or RVD makes new
+  rings, while RHD still holds the old ones.
 - **Authentication**: HTTP Basic auth via `[http] username` and
   `[http] password` config options (defaults: `admin`/`secret`).
 - **Network**: Dual-stack IPv6 (AF_INET6 with IPV6_V6ONLY=0), port 8080.
