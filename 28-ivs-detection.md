@@ -172,6 +172,12 @@ position (0,0). It polls RVD's `ivs-detections` control command every
 500ms and draws green 2px rectangle outlines for each active
 detection.
 
+ROD makes the overlay's buffers once RVD's `ivs-status` says `active`.
+Where IVS cannot start (RVD logs `IVS init failed`), `[motion] enabled =
+true` takes no memory for it. The same goes for an overlay declared as
+`[osd.detect]`. `raptorctl rod elements` lists it either way, and it can
+be hidden, shown and removed before it has buffers.
+
 The overlay has a transparent background — it composites over the
 encoded video without obscuring the scene.
 
@@ -187,7 +193,10 @@ OSD pool sizing:
 | Enabled | ~1.5MB |
 
 The pool size is determined at startup from the config and passed to
-`IMP_OSD_SetPoolSize` before HAL initialization.
+`IMP_OSD_SetPoolSize` before HAL initialization. That is before
+IVS can start, so with `[motion] enabled = true` it has room for the
+overlay even where that gets no buffers. `[osd] pool_kb`, when set, is
+taken as it is.
 
 ---
 
