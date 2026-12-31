@@ -705,7 +705,11 @@ sinks. Multiple consumers can attach to the same ring simultaneously.
   wraps the data region before the slot ring fills; every write retires
   the frames whose bytes it overlaps, so the replayed pre-roll is shorter
   than `prebuffer_sec` rather than corrupt. Audio replay is aligned to video duration by
-  frame count (not timestamps) to avoid A/V desync across rings.
+  frame count (not timestamps) to avoid A/V desync across rings, and is
+  written frame by frame beside the video, so that every fragment of the
+  pre-roll carries its own sound. The audio pre-buffer is emptied when
+  the audio ring goes away; a clip opened soon after it returns starts
+  its audio later than its video.
 - **Clip management**: Each clip has its own `clip_write` callback and file
   descriptor — no fd-swapping between continuous and clip muxers.
   Independent DTS bases ensure clip timestamps always start from zero:
@@ -1963,8 +1967,14 @@ Hard dependencies (cannot start without):
 - ROD requires RVD (for OSD SHM regions to be consumed)
 
 Soft dependencies (start without, attach when available):
-- RSD/RMR/RSP can start before RAD -- they serve video-only until the
-  audio ring appears, then add the audio track
+- RSD and RMR wait up to 5 s for the audio ring at startup when `[audio]`
+  is enabled: RSD before it opens its port, RMR before it attaches the
+  video. Without a ring after that both go on with video only. RSD offers
+  the audio track to clients that connect once the ring is there; RMR
+  ends the segment that has no audio track at the next keyframe, and
+  reopens a clip.
+- RSP can start before RAD -- it serves video-only until the audio ring
+  appears, then adds the audio track
 - RIC requires RVD (queries exposure via control socket) but retries until available
 
 ### 4.3 Init Script

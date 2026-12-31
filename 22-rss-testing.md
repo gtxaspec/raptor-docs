@@ -282,6 +282,16 @@ config keeps its `HH-MM-SS.mp4` names and status fields. Mutations
 that drop the file tag, skip rear frames or let a silent rear ring
 block the loop each fail it.
 
+`tests/test-rmr-audio.sh` runs RMR against an audio ring that comes
+late, goes away and returns (`create_rings --hold-audio FILE`: the ring
+exists only while FILE does, and is there half a second before its
+stream parameters). The first segment has sound when the ring comes
+within the startup wait; one opened without it ends at the next keyframe
+with no frame lost; a clip has sound from its first picture, beside that
+picture in the file, and none from before the ring went away; a clip
+already open when the ring comes is replaced by one with the track;
+`[audio] enabled = false` does not wait.
+
 `tests/test-rac.sh` exercises `rac beep` with no rad and no hardware:
 argument validation, then a real 1 kHz / 1 s beep published to the
 speaker ring, captured with `ringdump -d` and verified sample-exact --
@@ -311,7 +321,9 @@ audit of the network daemons; each leg fails on the code before its fix.
   without a usable certificate refusing to start; requests after
   interleaved frames and pipelined in one segment; silent connections
   against the client slots (pre-auth allowance and eviction); a refused
-  SETUP leaving the transports intact.
+  SETUP leaving the transports intact; the port staying closed until the
+  audio ring is ready, within limits, so that no early client gets an SDP
+  without the audio track.
 - **rwd**: DTLS peer certificates pinned to the offer fingerprint; CORS
   only with credentials; WebTorrent in the trackers' wire form (20-byte
   identifiers, offer and answer signed in the SDP) against a fake
