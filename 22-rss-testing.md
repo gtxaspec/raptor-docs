@@ -294,6 +294,12 @@ helpers). The payload checks would have passed on a lossy capture
 padded with silence; sample-exact totals are what made the missing
 tail visible.
 
+`tests/test-rod.sh` runs the real `rod` against a stand-in for rvd that
+keeps what `osd-show` told it: elements with `visible = false`, detection
+boxes that come and go, show, hide, remove, disable and enable, a rod that
+is restarted alone, regions rvd has not found yet, and an rvd that takes
+connections and does not answer.
+
 ### 2.8 Network Daemon Security Suites
 
 `tests/test-rsd.sh`, `tests/test-rwd.sh` and `tests/test-rhd.sh` run the

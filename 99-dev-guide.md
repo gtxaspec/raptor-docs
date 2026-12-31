@@ -446,6 +446,10 @@ cd tests && make test
 # RAC beep suite (no rad needed; ring capture verified sample-exact)
 ./tests/test-rac.sh
 
+# ROD overlay suite (the real rod against a stand-in for rvd: which
+# regions it has shown and left out). Skips without a TrueType font
+./tests/test-rod.sh
+
 # Security suites against the real daemons, each in a private
 # user/net/mount namespace: rsd (stalled players, alias gate, RTSPS
 # stalls and fail-closed TLS, request framing, client slots, SETUP

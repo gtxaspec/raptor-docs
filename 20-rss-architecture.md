@@ -175,6 +175,12 @@ ring buffers. Exactly one instance of each runs per camera.
   modified at runtime via `add-element`, `remove-element`,
   `set-element`, `show-element`, `hide-element` commands. RVD discovers
   new elements via `/dev/shm` scanning on a 5-second cycle.
+- **Nothing to show, nothing to blend**: RVD shows every region it finds.
+  ROD tells it (`osd-show`) to leave out elements that are not visible,
+  the layer of the detection boxes while there are none, and all elements
+  after `disable`. RVD forgets this when it recreates its regions, so ROD
+  repeats a hide once a minute. The privacy text and overlays that another
+  program draws are left alone.
 - **Element positioning**: Named positions (`top_left`, `top_center`,
   `top_right`, `bottom_left`, `bottom_center`, `bottom_right`,
   `left_center`, `right_center`, `center`) or absolute `x,y`
