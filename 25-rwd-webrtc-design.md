@@ -130,7 +130,7 @@ https = true                    # HTTPS for signaling (enables Talk button)
 username = admin                # HTTP Basic auth username
 password = secret               # HTTP Basic auth password
 local_ip =                      # auto-detected if omitted
-audio_mode = auto               # auto (passthrough) or opus (always transcode)
+audio_mode = opus               # opus (always transcode), auto (passthrough) or pcmu
 opus_complexity = 2             # 0-10, transcode encoder complexity
 opus_bitrate = 64000            # transcode encoder bitrate (bps)
 ```
@@ -146,7 +146,7 @@ opus_bitrate = 64000            # transcode encoder bitrate (bps)
 | Chrome | Supported | Tested, video + audio + backchannel |
 | Edge | Supported | Same engine as Chrome |
 | Safari | Supported | H.264 native |
-| Firefox | Blocked | Requires mbedTLS >= 3.6.6 (ClientHello defragmentation) |
+| Firefox | Supported | Requires mbedTLS >= 3.6.6 (ClientHello defragmentation). Tested: connection, audio, backchannel; not the picture |
 
 ### go2rtc
 
@@ -185,9 +185,12 @@ Browser mic → getUserMedia → RTCPeerConnection (sendrecv audio)
 Audio m-line direction states what RWD will actually do (RFC 3264
 §6.1): `a=sendrecv` when the audio ring exists, `a=recvonly` when the
 camera has no audio source — the backchannel (browser mic → speaker)
-works either way. SDP answer includes both `opus/48000/2`
-and `PCMU/8000`. Browser JS uses `setCodecPreferences([PCMU, Opus])`
-to prefer PCMU, falling back to Opus (decoded via libopus).
+works either way. The answer names one codec, the one RWD sends: Opus
+under the payload type of that client's offer (Chrome offers 111,
+Firefox 109), PCMU as 0 or PCMA as 8. A client that did not offer the
+PCMU or PCMA being sent is answered Opus and has no sound. Browser JS
+uses `setCodecPreferences([PCMU, Opus])`, so it does not offer PCMA;
+the WebTorrent viewer page offers Opus only.
 
 ### HTTPS requirement
 
@@ -201,6 +204,7 @@ button only appears when the SDP answer contains `a=sendrecv` or
 - **Opus** (PT from offer): decode via `opus_decode()` at 48kHz,
   downsample 3:1 to 16kHz
 - **PCMU** (PT 0): G.711 µ-law decode + 8→16kHz upsample
+- **PCMA** is not decoded: a client answered PCMA can listen, not talk
 
 ### Speaker ring
 

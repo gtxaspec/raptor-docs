@@ -316,7 +316,8 @@ audit of the network daemons; each leg fails on the code before its fix.
   only with credentials; WebTorrent in the trackers' wire form (20-byte
   identifiers, offer and answer signed in the SDP) against a fake
   tracker that, like the public ones, relays only type and sdp;
-  signaling that stalls without stopping media.
+  signaling that stalls without stopping media; each viewer's sound
+  answered and sent under the payload type of its own offer.
 - **rhd**: TLS handshakes and writes off the event loop (dribbled
   ClientHello, stalled snapshot and stream clients), the TLS
   read/write race on a streaming connection, and idle connections

@@ -932,7 +932,7 @@ browser-based live viewing.
 | `key` | string | (empty, required) | TLS/DTLS private key path |
 | `https` | bool | `true` | HTTPS for signaling (enables Talk button) |
 | `local_ip` | string | auto-detected | Local IP for ICE candidates |
-| `audio_mode` | string | `auto` | `auto` (passthrough when possible) or `opus` (always transcode) |
+| `audio_mode` | string | `opus` | `opus` (always transcode), `auto` (passthrough when possible) or `pcmu` (8 kHz G.711). A build without Opus runs `opus` as `pcmu` |
 | `opus_complexity` | int | `2` | Opus transcode complexity (0-10) |
 | `opus_bitrate` | int | `64000` | Opus transcode bitrate (bps) |
 | `username` | string | (empty) | HTTP Basic auth username (both required to enable) |

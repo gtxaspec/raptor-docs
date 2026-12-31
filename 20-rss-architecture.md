@@ -775,7 +775,7 @@ sinks. Multiple consumers can attach to the same ring simultaneously.
   - PLI/FIR feedback → IDR request for fast packet loss recovery
   - Consent freshness (RFC 7675): evicts silent clients after 30s
   - SHA256 ciphersuites only (SHA384 PRF incompatible with TLS PRF workaround)
-- **Browser support**: Chrome, Edge, Safari. Firefox requires mbedTLS ≥ 3.6.6
+- **Browser support**: Chrome, Edge, Safari, and Firefox with mbedTLS ≥ 3.6.6
   (ClientHello defragmentation, PR #10623).
 - **go2rtc**: Compatible as `webrtc:http://camera:8554/whip` source.
 - **WebTorrent sharing** *(optional, `WEBTORRENT=1`)*: Enables external
