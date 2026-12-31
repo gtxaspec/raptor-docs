@@ -115,12 +115,18 @@ never fetched), `drop_publish` (fetched but never published),
 healthy pipeline; the ring consumer guide covers the semantics.
 `ringdump <ring>` prints the same counters on its `Src seq:` line.
 
+`avg_bitrate`, in `status`, `config-show` and `get-bitrate`, is the rate
+in bits per second at which RVD published into the stream's ring over
+about the last ten seconds. A viewer on a slow link receives less. It is
+0 in a stream's first second, and falls to 0 when an on-demand channel,
+or a snapshot channel with `[jpeg] idle` (the default), has no reader.
+
 ### Encoder Queries
 
 | Command | Description |
 |---------|-------------|
 | `get-enc-caps` | Show encoder capabilities for this SoC |
-| `get-bitrate <ch>` | Target and measured bitrate |
+| `get-bitrate <ch>` | Target and measured bitrate, in bits/sec |
 | `get-fps <ch>` | Current frame rate |
 | `get-gop <ch>` | GOP length |
 | `get-qp-bounds <ch>` | QP range |
