@@ -311,7 +311,8 @@ audit of the network daemons; each leg fails on the code before its fix.
   without a usable certificate refusing to start; requests after
   interleaved frames and pipelined in one segment; silent connections
   against the client slots (pre-auth allowance and eviction); a refused
-  SETUP leaving the transports intact.
+  SETUP leaving the transports intact; rings that appear after rsd
+  started, and no reader for a stream that is switched off.
 - **rwd**: DTLS peer certificates pinned to the offer fingerprint; CORS
   only with credentials; WebTorrent in the trackers' wire form (20-byte
   identifiers, offer and answer signed in the SDP) against a fake

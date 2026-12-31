@@ -1965,6 +1965,11 @@ Hard dependencies (cannot start without):
 Soft dependencies (start without, attach when available):
 - RSD/RMR/RSP can start before RAD -- they serve video-only until the
   audio ring appears, then add the audio track
+- RSD can start before RVD has made all its rings: it opens main, the sub
+  stream if it is on, and with `[rtsp] jpeg` the JPEG rings when they
+  appear, and an external camera's rings too. The stream has video for
+  clients that connect from then on. With no audio ring either, it waits
+  10 s for main at its start and gives up if no video ring is there by then
 - RIC requires RVD (queries exposure via control socket) but retries until available
 
 ### 4.3 Init Script
