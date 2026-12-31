@@ -414,8 +414,10 @@ sinks. Multiple consumers can attach to the same ring simultaneously.
   "RTSP disabled in config" and exits cleanly without opening any
   sockets or rings. All consumer daemons follow this pattern.
 - **Network**: Dual-stack IPv6 (AF_INET6 with IPV6_V6ONLY=0), port 554.
-  Per-client RTP timestamp offsets ensure each client sees timestamps
-  starting from zero on connect (set on first keyframe delivery).
+  Per-client RTP timestamp offsets make each track start at the
+  `rtptime` that the client's PLAY declared in RTP-Info: random on the
+  first PLAY, one second after the client's last frame on a later one.
+  When PLAY follows a PAUSE at once, frames still queued go out first.
   Per-client monotonic guard prevents backward PTS from offset resets.
 - **Timing**: Video RTP timestamps use IMP encoder hardware timestamps
   (0.18ms jitter on T31). Audio RTP uses synthetic cadence anchored to
@@ -2783,9 +2785,10 @@ a previous process calls `RebaseTimeStamp`), (c) synthetic cadence gives
 σ=0.0ms audio jitter matching prudynt-t/live555.
 
 **Per-client offsets**: Both video and audio per-client offsets are set on
-first frame delivery, producing `client_ts = 0` at connect time. A
-per-client monotonic guard (`last_video_client_ts`) prevents backward PTS
-from offset resets after sendq flushes. The guard is never reset once set.
+the first frame delivered after a PLAY, so that each track starts at the
+`rtptime` that PLAY declared. A per-client monotonic guard
+(`last_video_client_ts`) prevents backward PTS from offset resets after
+sendq flushes. The guard is never reset once set.
 
 **Audio cadence**: Per-codec frame duration: 1024 samples (AAC), 960
 (Opus), `length/2` (L16), `length` (G.711/PCMU/PCMA). First frame uses

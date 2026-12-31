@@ -234,6 +234,11 @@ break with the next.
   compy and RSD use `/dev/urandom` for initial sequence numbers
   and RTP-Info `rtptime` values. Zero-based values cause client
   calibration failures (e.g., mpv "No video PTS").
+- **Timestamps across PAUSE and PLAY** (RFC 2326 appendix B): no jump.
+  In RSD a client that has played goes on after its last frame, and
+  the new PLAY declares that start as its `rtptime`. RSD leaves one
+  second in between, on the track's RTP clock (48 kHz for Opus): a
+  client that is still playing gets frames until the PLAY is applied.
 - **SDP `o=` origin** (RFC 4566 §5.2): session ID from monotonic
   clock, server IP from `getsockname`. Not `0 0 ... 0.0.0.0`.
 - **SDP `b=AS:`** (RFC 4566 §5.8): per-media bandwidth hints.

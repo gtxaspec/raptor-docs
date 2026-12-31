@@ -311,7 +311,10 @@ audit of the network daemons; each leg fails on the code before its fix.
   without a usable certificate refusing to start; requests after
   interleaved frames and pipelined in one segment; silent connections
   against the client slots (pre-auth allowance and eviction); a refused
-  SETUP leaving the transports intact.
+  SETUP leaving the transports intact; PAUSE and PLAY while a frame is
+  still going out; for a client that keeps up, each track starting at
+  the `rtptime` its PLAY declared, after a PAUSE too, with timestamps
+  that never go back; the same for Opus on a 16 kHz ring.
 - **rwd**: DTLS peer certificates pinned to the offer fingerprint; CORS
   only with credentials; WebTorrent in the trackers' wire form (20-byte
   identifiers, offer and answer signed in the SDP) against a fake
