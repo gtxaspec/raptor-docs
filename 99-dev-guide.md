@@ -472,9 +472,10 @@ cd raptor-hal/tests && make test      # HAL tests (8 tests)
 ```
 
 **Fuzz targets (requires clang):** these cover the parsers that read
-untrusted network input *before* authentication, so `test-all` runs
-them time-boxed and CI pins clang for it. Give them longer and a
-corpus for an actual hunt -- 20 seconds is a smoke test, not a search.
+untrusted network input *before* authentication, and what a network
+camera sends rcd, so `test-all` runs them time-boxed and CI pins clang
+for it. Give them longer and a corpus for an actual hunt -- 20 seconds
+is a smoke test, not a search.
 
 ```sh
 ./tests/test-fuzz.sh                          # as test-all runs it (20s each)
@@ -483,6 +484,7 @@ make -C fuzz                     # build all fuzzers by hand
 ./fuzz/fuzz_stun corpus/stun/    # STUN parser (calls production rwd_ice_process)
 ./fuzz/fuzz_sdp corpus/sdp/      # SDP parser
 ./fuzz/fuzz_http_auth corpus/auth/  # HTTP auth
+./fuzz/fuzz_rcd_rtsp corpus/rcd_rtsp/  # what a network camera sends rcd
 ```
 
 **Sanitizer and language flags are shared.** `sanitizer-flags.mk` is
@@ -512,7 +514,7 @@ uploaded per job (`<san>-<group>-logs`).
 |---|---|
 | `core` | sibling repo tests, unit tests, integration tests |
 | `ric` | ric behavior suite |
-| `media` | rac beep, rcd external cameras, rmr front + rear recording |
+| `media` | rac beep, rcd external cameras, rcd network cameras over RTSP, rmr front + rear recording |
 | `security` | rsd, rwd and rhd suites, S31raptor hooks |
 | `stress` | pre-auth parser fuzzers, net fallback |
 | `soak` | leak/race check with the 300 s soak |

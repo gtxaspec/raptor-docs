@@ -177,8 +177,8 @@ ring named by its `ring` key (default `stream2`; `s1_` or `s2_` is added in
 front on sensors 1 and 2).
 
 Slots 1 and 2 can also be filled by an external camera through RCD
-(an EthCam rear module on a dashcam, for example): same ring names, same
-consumers. See [31 - External Cameras](31-external-cameras.md).
+(an EthCam rear module on a dashcam, or a network camera over RTSP): same
+ring names, same consumers. See [31 - External Cameras](31-external-cameras.md).
 
 ### Extra Streams
 

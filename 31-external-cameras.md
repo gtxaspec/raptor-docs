@@ -4,10 +4,11 @@
 SoC's sensor interface into raptor as extra sensors. A camera in slot N
 publishes already-encoded video into the rings `sN_main` and `sN_sub`, so
 RSD (RTSP `stream s1`/`s2`), RWD and RMR use it exactly like an on-board
-second sensor ([27 - Multi-Sensor](27-multi-sensor.md)). The first camera
-type is the Novatek **EthCam** rear module of dashcams such as the USB529Pro
-860 (NT98529); the design leaves room for others, such as Ingenic-based
-Ethernet cameras.
+second sensor ([27 - Multi-Sensor](27-multi-sensor.md)); what they do when
+the camera comes up late is in §2.1. There are two
+camera types: the Novatek **EthCam** rear module of dashcams such as the
+USB529Pro 860 (NT98529), and **network cameras** that serve H.264 or H.265
+over RTSP (§2.1).
 
 ---
 
@@ -39,7 +40,8 @@ not depend on the kind of camera:
   (2 s pause, or at once on `raptorctl rcd reconnect`)
 - camera power: a power cycle before the next session for cameras that
   stream once per boot, and after three sessions in a row that never reach
-  streaming (a wedged camera)
+  streaming (a wedged camera). Never for a network camera: the supply
+  feeds the cameras on the link, not that one
 - the camera link: interface address, DHCP server, power GPIO
 - the control socket `/var/run/rss/rcd.sock`
 
@@ -52,6 +54,8 @@ typedef struct {
 	int (*session)(rcd_cam_t *c);         /* <0 camera failed, 0 asked to stop */
 	void (*cleanup)(rcd_cam_t *c);
 	bool one_session_per_boot;            /* core power-cycles between sessions */
+	bool network;                         /* reached by URL: ip optional, never power-cycled */
+	bool session_clock;                   /* clock restarts each session, announced fps is a guess */
 } rcd_driver_t;
 ```
 
@@ -68,7 +72,7 @@ for housekeeping, until `rcd_should_run()` turns false or the camera fails.
 2. Declare it in `rcd.h`, add it to `drivers[]` in `rcd_main.c`, add the
    sources to `rcd/Makefile` and `build-asan.sh`.
 3. A fake camera in `tests/` that speaks the protocol (with its quirks) and
-   a leg in `tests/test-rcd.sh`.
+   a leg in `tests/test-rcd.sh`, or a script of its own.
 
 What a driver must hand the core:
 
@@ -79,13 +83,15 @@ What a driver must hand the core:
   slews at most 2 ms per 10 s for drift, never goes backward, counts camera
   reboots). Pass `RCD_TS_LOCAL` when the camera has no clock: arrival time
   is used and loss accounting is off for that stream.
+- **What kind of clock that is.** Set `session_clock` when the timestamps
+  start afresh with every session and the frame rate is only what the camera
+  announces, as over RTSP. Without it, a camera that sends fewer frames than
+  it announces shows losses it did not have (§1.3).
 - **Frames the camera sent but that are unusable** go to `rcd_drop()`, so
   they count as `drop_publish`, not as a gap.
 
-For an Ingenic/thingino camera on Ethernet the natural drivers are an RTSP
-pull (the camera's RSD already sends Annex-B with in-band parameter sets,
-and RTCP sender reports give the clock mapping) or a raptor-to-raptor ring
-transport. Either keeps the core unchanged.
+An Ingenic/thingino camera on Ethernet needs no driver of its own: `rtsp`
+pulls from its RSD.
 
 ### 1.3 Timestamps, UTC and loss accounting
 
@@ -96,7 +102,8 @@ RSD therefore write the same per-frame UTC SEI timecodes into recordings and
 RTSP as for the on-board sensor, signing covers the rear files, and `rverify`
 checks them unchanged.
 
-`src_seq` comes from the camera timestamps (`rcd_seq`): a stamp that does
+`src_seq` comes from the camera timestamps. `rcd_seq()` numbers the frames of
+a camera with one steady clock, such as an EthCam module: a stamp that does
 not advance is taken as stale and the frame gets the previous one plus a
 period; gaps are measured from there. A frame missing in the camera's
 sequence shows up as `drop_source` in the ring header (`ringdump s1_main`)
@@ -104,6 +111,21 @@ and in RMR's gapless accounting. Sequence and clock mapping persist across
 sessions, so frames missed during a reconnect also count; a camera clock
 that goes back by more than a second is a camera restart
 (`camera_restarts` in `rcd status`), not loss.
+
+`rcd_seq_paced()` numbers those of a driver with `session_clock`, which is
+`rtsp`. Its clock, the RTP clock, starts afresh with each session, so a
+reconnect counts as a camera restart and the frames missed during it are not
+counted as loss.
+
+Gaps are measured against the camera's usual interval (the second shortest of
+the last four, and at least the announced one), so a camera that sends fewer
+frames than it announces, as many do in the dark, shows no loss. A pause of
+more than three intervals counts as lost frames: on a slow link it is the
+camera's server that throws frames away. Shorter pauses count only where RTP
+packets are missing. On a link so slow that only single frames arrive, each
+after a pause, the loss is not counted: that looks the same as a slow camera.
+When a camera slows down at once to less than a third of its rate, the first
+three longer intervals are counted as a loss.
 
 ### 1.4 The camera link
 
@@ -148,12 +170,89 @@ sub = true
 
 Full key list: [23 - Configuration](23-rss-config.md). Slots are 1 and 2
 (the consumers know `s1_*` and `s2_*`); two cameras cannot share a slot.
+The limits are `RCD_MAX_SLOT` (2) and `RCD_MAX_CAMS` (4) at build time. A
+build with more slots fills their rings, but RSD, RWD, RSR and RSP serve
+slots 1 and 2 only; RMR records any ring named in `[recording] streams`.
+
+### 2.1 Network cameras (`type = rtsp`)
+
+```ini
+[cameras]
+enabled = true            # no iface: rcd leaves the network alone
+
+[camera2]
+enabled = true
+type = rtsp
+url = rtsp://user:pass@<camera-ip>/stream0
+sub_url = rtsp://user:pass@<camera-ip>/stream1
+slot = 2
+```
+
+- **URL**: `rtsp://[user:pass@]host[:port]/path`, port 554 by default. An
+  IPv6 address goes in brackets. RSD's own streams are `/stream0` (main)
+  and `/stream1` (sub) by default.
+- **User name and password**: at most 63 bytes each. Write special characters,
+  `/`, `@`, `:` and `%` above all, as `%XX`; `"` and `\` cannot be used at
+  all. The whole value is cut at 255 characters.
+- **The password is stored in clear text** in `raptor.conf`, and `raptorctl
+  config get cameraN` shows it. rcd's log leaves out the `user:pass@` part
+  only: a login in the path or the query is logged. Give rcd an account on the
+  camera that can only view.
+- **Login** is Digest with MD5 when the camera offers it, otherwise Basic,
+  which sends the password in the clear. A camera that offers Digest with
+  SHA-256 and Basic therefore gets Basic; one with SHA-256 alone fails with
+  `unsupported login scheme`.
+- **A refused login** is tried again after 2, 4, 8, 16 and then every 60 s, on
+  top of the usual 2 s pause, because many cameras lock out a client that
+  keeps failing. `reconnect` starts the current wait again; restarting rcd
+  clears it. Other login errors, such as a URL without a login, are tried
+  again after the 2 s pause alone.
+- **Streams**: `url` fills `sN_main`. `sub_url` fills `sN_sub` when
+  `sub = true`; without it the camera has a main stream only. Both streams
+  share one session: if either fails, both stop, so a wrong `sub_url` means
+  no video at all.
+- **Codec, size and frame rate** come from the camera, so the `codec` key is
+  not used. rcd takes the first H.264 or H.265 video track. RWD sends H.264
+  only, so set the camera to H.264 to watch it in a browser.
+- **Transport** is RTP interleaved on the RTSP TCP connection. There is no
+  UDP, RTSPS or HTTP tunnelling, and audio is not taken.
+- **Largest frame**: `main_frame_kb` and `sub_frame_kb` bound one encoded
+  frame. A stream whose keyframes are larger never starts, and the error is
+  `main: no usable keyframe in 10 s`, or `sub:`. The other stream then runs
+  only in bursts of about 10 s, because the session ends each time. Once the
+  camera streams, a larger frame is dropped and counted in `dropped`.
+- **Ring size**: keep `main_data_mb` and `sub_data_mb` well above the frame
+  bound, and raise them with it. A frame larger than the ring's data is
+  dropped and counted in `dropped`, and rcd's log names the key to raise.
+- **Lost packets**: a frame that lost one is dropped whole and counted in
+  `dropped` and the ring's `drop_publish`, and the frame after a missing one
+  may go with it. The picture can be damaged until the camera's next keyframe.
+- **Keyframes** cannot be requested over RTSP. A new viewer waits for the
+  camera's next one, so set a short keyframe interval on the camera. A
+  session with no usable keyframe in its first 10 s ends and is tried again.
+- **B-frames**: turn them off on the camera. Frames are timed in the order
+  they arrive, so the times at which B-frames are shown are lost.
+- **Time**: frames are stamped from their arrival and the RTP clock. The
+  camera's RTCP sender reports are not used, so the delay in the camera and
+  on the network is part of the UTC time (§1.3).
+- **Cameras that start late, and boards with no sensor**: rcd creates a
+  camera's rings only once it streams, and the daemons that read them wait
+  differently. Start RSD, RMR or RSP again if it gave up before the camera came:
+  - RSD picks up a late ring, but exits when it finds no ring and no audio
+    within 10 s of its start.
+  - RMR exits when the first stream in `[recording] streams` is missing for the
+    first 30 s. The others may come later.
+  - RSP exits when the stream it pushes is missing for the first 30 s.
+  - RWD waits for `main`, so without a sensor it shows no camera. It then serves
+    only the slots whose rings existed when it found `main`: restart it if a
+    camera came up later.
 
 ## 3. Control
 
 ```
 raptorctl rcd status          # per camera: state, ip, mac, fw, sessions, error,
-                              # streams: size, fps, frames, keyframes, bytes, dropped
+                              # streams: size, fps, frames, keyframes, bytes, dropped,
+                              # camera_restarts
 raptorctl rcd reconnect [n]   # new session for camera n (all without n)
 ringdump s1_main              # ring header: codec, size, src_seq loss counters
 ringdump s1_main -d -s | ffprobe -f h264 -   # inspect the stream
@@ -409,7 +508,7 @@ and queue overflow, and was how each limit above was found.
 - `tests/test_ethcam.c`: protocol unit tests (command builder, reply parser
   across every cut point, record parser for H.264 and H.265 records,
   checksums, desync, the clock mapper's tracking, slewing, monotonicity and
-  reboot handling).
+  reboot handling), and the frame numbering of both kinds of clock.
 - `tests/fake_ethcam.py`: a fake module that speaks the protocol with the
   quirks of §4.2-4.3 (split payloads rejected, half-closed data clients
   dropped, streams only after 9008, 9016 forces an I frame, the first three
@@ -421,6 +520,20 @@ and queue overflow, and was how each limit above was found.
   zero loss on a clean link, that skipped frames do count as `drop_source`
   and damaged ones as dropped, keyframe requests, loss detection,
   reconnect, the `reconnect` command, clean exit, no sanitizer reports.
+- `tests/test_rtp.c`, `tests/test_rtsp_client.c`: unit tests of the RTSP
+  driver's RTP depacketizer and its RTSP parsing. `fuzz_rcd_rtsp` in
+  `tests/test-fuzz.sh` fuzzes both.
+- `tests/test-rcd-rtsp.sh` (in `test-all.sh`): the RTSP driver against
+  raptor's own RSD, H.264 and H.265 with Digest login. Checks that the
+  rings decode at the clips' frame rates, that RSD re-serves rcd's ring, a
+  session that outlives the login's 60 s nonce, reconnect, lost packets
+  (dropped and counted, through `tests/rtsp_fault_proxy.py`), keyframes
+  larger than the ring (dropped, counted and logged), a camera that sends
+  fewer frames than it announces (no loss counted), one that skips a second
+  of frames (counted as `drop_source`), a first session of under a second
+  (its clock restarts all the same), a hung camera, a refused login, and
+  that no credentials reach rcd's log. RSD is the only RTSP server the
+  driver has been tested against.
 - `tests/test-rmr-multi.sh` (in `test-all.sh`): RMR recording the mock
   RVD's `main` and the fake module's `s1_main` together. Checks paired
   segment and clip files that verify (signature, timecodes, GPS),

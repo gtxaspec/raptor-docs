@@ -84,6 +84,8 @@ cd raptor-hal/tests && make test
 | backchannel | test_backchannel.c | 15 | Two-way audio decode: G.711 golden vectors and sign symmetry for both laws, PCMU/PCMA sample-doubling into the speaker ring, L16 network-order swap with odd-tail drop, unknown payload types counted and dropped (never published raw), the RFC 3640 AAC-hbr parser (single/multi AU, lone-fragment detection, interleaving and trailing-byte rejection), and codec selection (config list parsing with unknown-token capture, clamp-to-build with degrade-to-all, offer/name string building, disabled codec dropped like a never-offered PT) |
 | config | test_config.c | 6 | rss_config getter semantics: stored defaults are display-only (later readers win over earlier fallbacks, display tracks the last reader), file values beat every default, set_* makes an entry real and dirty, the NULL presence probe is order-free, a fresh-file save carries no fallbacks |
 | timelapse | test_timelapse.c | 12 | Timelapse sampler: tick cadence with no catch-up burst after stalls, take() consume + claimed-seq dedup, ring-reset forgetting the guard after producer restart (found on hardware), config clamps, index-derived DTS exactness at rates that do not divide 90000, daily and frame-count rotation, playback-rate change forcing rotation |
+| rtp | test_rtp.c | 25 | RTP to Annex-B for RCD's RTSP driver: H.264 (single NAL, STAP-A, FU-A) and H.265 (AP, FU), lost, late and repeated packets, oversized units, the clock across a wrap, SPS sizes and frame rates |
+| rtsp_client | test_rtsp_client.c | 18 | RCD's RTSP client: camera URLs, replies, Basic and Digest logins, SDP tracks and parameter sets, interleaved frames |
 
 ```
 cd raptor/tests && make test
@@ -251,10 +253,11 @@ real hunt. It skips cleanly without clang, and CI installs clang so
 that skip cannot happen there silently. Seeds in `fuzz/corpus/` let
 the fuzzer start inside each protocol -- a real WHIP offer, a STUN
 binding request, Digest and Basic headers -- instead of guessing its
-way to a valid input. The `Fuzz` workflow (manual dispatch, `seconds`
-input, default 600) is the version that hunts: it caches the corpus
-between runs so coverage compounds, and uploads any crash as an
-artifact.
+way to a valid input. The stage also runs `fuzz_rcd_rtsp`, on what a
+network camera sends to rcd's RTSP client: replies, SDP, SPS and RTP.
+The `Fuzz` workflow (manual dispatch, `seconds` input, default 600) is
+the version that hunts: it caches the corpus between runs so coverage
+compounds, and uploads any crash as an artifact.
 
 The harnesses had rotted while nothing ran them: `fuzz_stun` no longer
 compiled, because its shim hand-copies `struct rwd_client` and never
@@ -269,8 +272,9 @@ time): rings decode, stream info, zero loss on a clean link, skipped
 frames counted as `drop_source` and damaged ones as dropped (the fake's
 `--skip` / `--corrupt` faults prove both counters fire), keyframe
 requests, loss detection, reconnect. Protocol parsing and the clock
-mapper have unit tests in `tests/test_ethcam.c`. Details:
-[31 - External Cameras](31-external-cameras.md) §5.
+mapper have unit tests in `tests/test_ethcam.c`.
+`tests/test-rcd-rtsp.sh` runs RCD's RTSP driver against raptor's own RSD.
+Details: [31 - External Cameras](31-external-cameras.md) §5.
 
 `tests/test-rmr-multi.sh` runs RMR on the mock RVD's `main` and a fake
 module's `s1_main` at once (`streams = main, s1_main:R`, mode both,

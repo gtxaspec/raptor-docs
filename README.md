@@ -37,7 +37,7 @@ Architecture docs, design notes, SDK reference, and API documentation for the
 - [28 - IVS Detection](28-ivs-detection.md) - Motion tracking, person detection, YOLO inference
 - [29 - raptorctl Reference](29-raptorctl-reference.md) - Command reference
 - [30 - FPS Troubleshooting](30-fps-troubleshooting.md) - FPS drop diagnosis
-- [31 - External Cameras](31-external-cameras.md) - RCD, the driver model, Novatek EthCam protocol and firmware
+- [31 - External Cameras](31-external-cameras.md) - RCD, the driver model, network cameras over RTSP, Novatek EthCam protocol and firmware
 
 ### Development
 - [32 - NN Pipeline](32-nn-pipeline-design.md) - rvd frame ring, rai, engines, model trust
