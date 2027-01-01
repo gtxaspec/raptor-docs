@@ -122,6 +122,14 @@ ring buffers. Exactly one instance of each runs per camera.
   Runtime updates use UpdateRgnAttrData with a heap-allocated local_buf
   (SDK DMA requires non-SHM memory). Privacy mode uses OSD_REG_COVER at
   layer 0, toggled via raptorctl.
+- **Privacy across a restart**: While a stream is private,
+  `/var/run/rss/privacy` exists. It holds `all`, or the config sections of
+  the private streams, one per line. A new rvd reads it before it sets the
+  streams up, so the cover is there from the first frame. rad starts muted
+  and rod shows the privacy text while the file exists. It is in RAM: a
+  reboot ends privacy. With `[osd] enabled = false` there is no cover to put
+  up: rvd logs a warning and reports privacy as off, and the microphone stays
+  muted until `privacy off`.
 - **Hot restart**: Individual streams can be torn down and rebuilt at
   runtime without restarting RVD. The pipeline is split into three layers:
   - **Layer 1** (init once): HAL, sensors, framesource channels, OSD pool.
@@ -1251,7 +1259,7 @@ Pipeline commands:
 | `set-volume <val>` | Input volume |
 | `set-gain <val>` | Input gain |
 | `set-alc-gain <0-7>` | ALC gain (T21/T31 only) |
-| `mute` / `unmute` | Mute/unmute audio input |
+| `mute` / `unmute` | Mute/unmute audio input: silence is sent while muted, also after `audio-restart` or `ai-enable` |
 | `ai-disable` / `ai-enable` | Disable/enable audio input pipeline |
 | `set-aec <0\|1>` | Acoustic echo cancellation (requires ai + ao) |
 | `set-ns <0\|1> [0-3]` | Noise suppression level |
@@ -1266,7 +1274,7 @@ Pipeline commands:
 
 | Command | Description |
 |---------|-------------|
-| `privacy [on\|off] [ch]` | Toggle privacy mode |
+| `privacy [on\|off] [ch]` | Toggle privacy mode; it lasts until it is switched off or the camera reboots |
 | `elements` | List all OSD elements (JSON) |
 | `add-element <name> [key=val]...` | Create element at runtime |
 | `remove-element <name>` | Remove element |
@@ -2004,7 +2012,8 @@ case "$1" in
         start-stop-daemon -K -x /usr/bin/rod
         start-stop-daemon -K -x /usr/bin/rad
         start-stop-daemon -K -x /usr/bin/rvd   # tears down HAL last
-        rm -rf /var/run/rss
+        # Not the whole directory: rvd's privacy state must stay
+        rm -f /var/run/rss/*.sock /var/run/rss/*.pid
         ;;
 esac
 ```

@@ -1128,6 +1128,7 @@ sockets at `/var/run/rss/<daemon>.sock`.
 | `/var/run/rss/` | Runtime directory |
 | `/var/run/rss/<daemon>.pid` | PID files |
 | `/var/run/rss/<daemon>.sock` | Control sockets |
+| `/var/run/rss/privacy` | The private streams, while there are any (20-rss-architecture.md) |
 | `/dev/shm/` | Ring buffers and OSD shared memory |
 | `/etc/thingino.json` | Auto-discovered GPIO pins (IR-cut, LEDs) |
 | `/proc/jz/sensor/` | Procfs sensor auto-detection |

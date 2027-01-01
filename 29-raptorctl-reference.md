@@ -297,7 +297,7 @@ raptorctl rsd clients                          # ...,"backchannel":{"codec":"opu
 | `set-volume <val>` | Input volume |
 | `set-gain <val>` | Input gain (PGA) |
 | `set-alc-gain <0-7>` | ALC gain level (T21/T31 only) |
-| `mute` | Mute audio input |
+| `mute` | Mute audio input (sends silence, also after `audio-restart` or `ai-enable`) |
 | `unmute` | Unmute audio input |
 | `ai-disable` | Tear down audio input pipeline |
 | `ai-enable` | Bring up audio input pipeline |
@@ -358,7 +358,7 @@ raptorctl rsd clients                          # ...,"backchannel":{"codec":"opu
 
 | Command | Description |
 |---------|-------------|
-| `privacy [on\|off] [channel]` | Toggle privacy mode (black frame) |
+| `privacy [on\|off] [channel]` | Toggle privacy mode (black frame); kept when a daemon restarts, until a reboot |
 | `receipt [name] <text>` | Append line to receipt overlay |
 | `receipt-clear [name]` | Clear receipt display |
 
