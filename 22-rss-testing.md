@@ -272,6 +272,13 @@ requests, loss detection, reconnect. Protocol parsing and the clock
 mapper have unit tests in `tests/test_ethcam.c`. Details:
 [31 - External Cameras](31-external-cameras.md) §5.
 
+`tests/test-rod-detect.sh` runs the real ROD against a stand-in for RVD
+that hands it detection boxes, in a `/dev/shm` of 8 MB and in a ramfs: the
+overlay holds memory only while there are boxes, every picture on the way
+is the right one, and ROD runs on when `/dev/shm` is full, also when it is
+started again, and leaves another daemon the room it needs, with an overlay
+on each stream or one that has a section of its own in the config.
+
 `tests/test-rmr-multi.sh` runs RMR on the mock RVD's `main` and a fake
 module's `s1_main` at once (`streams = main, s1_main:R`, mode both,
 signed, SEI, GPS from an NMEA replay, audio): segment and clip files

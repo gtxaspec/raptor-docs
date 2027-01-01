@@ -54,7 +54,8 @@ raptor/                  # main repo: all daemons and tools
 │   ├── rod_config.c     # config loading, OSD section parsing
 │   ├── rod_template.c   # template variable expansion, IP resolution
 │   ├── rod_render.c     # glyph rendering (libschrift)
-│   └── rod_receipt.c    # receipt element (serial/FIFO text overlay)
+│   ├── rod_receipt.c    # receipt element (serial/FIFO text overlay)
+│   └── rod_release.c    # memory of a blank detection overlay
 ├── ric/                 # IR-cut day/night control
 │   ├── Makefile
 │   ├── ric.h

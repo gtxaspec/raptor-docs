@@ -1735,10 +1735,11 @@ RVD side (dedicated OSD update thread):
 
 1. RVD OSD thread polls `dirty` flags for all regions
 2. RVD loads `dirty` with acquire ordering; if 0, skip
-3. RVD loads `active_buf`; reads `buf[active_buf]`
-4. RVD copies data to a heap-allocated local_buf (SDK DMA requires
+3. RVD stores `dirty = 0`, before it reads: a picture published during
+   the next two steps sets the flag again and is shown next
+4. RVD loads `active_buf`; reads `buf[active_buf]`
+5. RVD copies data to a heap-allocated local_buf (SDK DMA requires
    non-SHM memory), then calls `UpdateRgnAttrData(handle, local_buf)`
-5. RVD stores `dirty = 0`
 
 Consumer mmap uses PROT_READ|PROT_WRITE (needed for atomic_store in
 the dirty flag clear operation).
@@ -1878,11 +1879,10 @@ ROD                              RVD (OSD update thread)
  |  swap active_buf (atomic)      |         |
  |  set dirty = 1  ─────────────> |  dirty == 1?
  |                                |         |
+ |                         clear dirty = 0  |
  |                         read active_buf  |
  |                         copy to local_buf (heap)
  |                         call UpdateRgnAttrData()
- |                                |
- |                         clear dirty = 0
 ```
 
 ### 3.4 T40/T41 Multi-Sensor Extension

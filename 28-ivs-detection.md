@@ -175,6 +175,18 @@ detection.
 The overlay has a transparent background — it composites over the
 encoded video without obscuring the scene.
 
+The overlay takes memory only while there are boxes. With none, ROD gives
+the memory of its two pictures in `/dev/shm` back to the system, and RVD
+keeps a blank 16x16 region and no copy of its own: at 640x360 1.8 MB in
+each of the two daemons. The next box takes it again. With no room for it
+in `/dev/shm` beside what the rings have still to take, or none for the
+region, the boxes are left out, the log says so once, and ROD tries again
+with each poll and RVD with the next picture. ROD creates the overlay after
+all other elements, and without room for it at a start it goes on without,
+until there is. On a kernel without `CONFIG_SHMEM`, `/dev/shm` is a ramfs
+and ROD's part stays. `raptorctl memory` adds up the sizes of the files, so
+it still counts the whole overlay.
+
 Detection overlay is restricted to the sub-stream (stream1). The main
 stream is not supported due to IPU OSD buffer size limits — a full
 1080p or higher BGRA overlay would exceed practical OSD pool budgets.
@@ -310,6 +322,7 @@ quantization accuracy than standard post-training quantization.
 | `rvd/rvd_pipeline.c` | Dynamic OSD pool sizing based on config |
 | `rod/rod_main.c` | Detection overlay rendering loop |
 | `rod/rod_render.c` | Rectangle drawing primitives |
+| `rod/rod_release.c` | Gives back and takes the memory of the overlay's pictures |
 | `raptor-hal/src/hal_ivs.c` | IVS HAL wrappers (create, destroy, poll) |
 | `raptor-hal/src/hal_ivs_jzdl.cpp` | JZDL inference engine + YOLOv5 post-processing |
 | `raptor-hal/src/hal_osd.c` | OSD pool size storage and retrieval |
