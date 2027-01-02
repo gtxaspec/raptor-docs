@@ -1915,15 +1915,16 @@ When a daemon calls a HAL function for an unsupported feature:
 
 ## 10. Neural Network API (`raptor_hal_nn.h`)
 
-`libraptor_hal_nn.a` runs a model: tensors in, tensors out. It needs no
-IMP or other vendor SDK, so any process can link it (rvd today, through
-the `hal_jzdl_*` shim; `rai` next) and it builds and runs on the host for
-tests. Where it sits in the pipeline: [32-nn-pipeline-design.md](32-nn-pipeline-design.md).
+`libraptor_hal_nn.a` runs a model: tensors in, tensors out. It links no
+IMP or other vendor SDK, so any process can link it (rvd, through the
+`hal_jzdl_*` shim, and `rai`) and it builds and runs on the host for
+tests. Only the `ipu` backend needs a vendor library, SigmaStar's, which it
+opens at run time. Where it sits in the pipeline: [32-nn-pipeline-design.md](32-nn-pipeline-design.md).
 
 ```c
 rss_nn_t *nn = hal_nn_load("model.bin");          /* backend chosen by the file */
 hal_nn_inputs(nn, in, 1); hal_nn_outputs(nn, out, n);   /* shapes, types */
-hal_nn_run(nn, (const void *[]){ rgb }, o);        /* o[i] -> output i */
+hal_nn_run(nn, (const void *[]){ image }, o);      /* o[i] -> output i */
 hal_nn_free(nn);
 ```
 
@@ -1933,18 +1934,23 @@ hal_nn_free(nn);
 typedef enum {
     RSS_NN_U8  = 0,   /* real = scale * (code - zero_point) */
     RSS_NN_F32 = 1,   /* scale 1, zero_point 0 */
+    RSS_NN_NV12 = 2,  /* an image input as a packed NV12 picture, U8 */
 } rss_nn_dtype_t;
 
 typedef struct {
     char name[RSS_NN_NAME_MAX];   /* 32 */
     rss_nn_dtype_t dtype;
     int rank;
-    int dims[RSS_NN_MAX_RANK];    /* 4; HWC at rank 3, an image input is H x W x 3, RGB */
+    int dims[RSS_NN_MAX_RANK];    /* 4; HWC at rank 3, an image input is H x W x 3, RGB or NV12 */
     float scale;
     int zero_point;
     size_t bytes;
 } rss_nn_tensor_t;
 ```
+
+An engine whose image input is NV12 says so: `RSS_NN_NV12`, with the same
+`H x W x 3` dims, both sides even, and `H * W * 3 / 2` bytes. Of the backends
+in 10.4 that is `ipu`.
 
 ### 10.2 Model
 
@@ -1967,7 +1973,8 @@ Separate steps, so a model that is not a detector needs neither.
 
 | Function | Contract |
 |---|---|
-| `hal_nn_resize_create(src_w, src_h, dst_w, dst_h)`, `hal_nn_resize_nv12(r, nv12, rgb)`, `hal_nn_resize_free(r)` | NV12 frame to the model's RGB input, bilinear stretch; matches `jzdl::resize` exactly for the 640x360 to 416x320 / 320x416 sizes raptor uses. |
+| `hal_nn_resize_create(src_w, src_h, dst_w, dst_h)`, `hal_nn_resize_nv12(r, nv12, dst)`, `hal_nn_resize_free(r)` | NV12 frame to the model's RGB input, bilinear stretch; matches `jzdl::resize` exactly for the 640x360 to 416x320 / 320x416 sizes raptor uses. |
+| `hal_nn_resize_for(input, src_w, src_h)` | The resize for a model's image input, in the form its dtype names: for `RSS_NN_U8` the one above, for `RSS_NN_NV12` a bilinear stretch that stays in NV12. `hal_nn_resize_nv12` then writes `input->bytes`. NULL for a tensor that is no `H x W x 3` image of these types, for a side of the frame or the input that is not 2 to 8192 (for RGB the input's may be 1), and for NV12 with an odd side. A frame that already has the size of an NV12 input needs no resize: give it to `hal_nn_run` as it is. |
 | `hal_nn_yolo_create(param, input, heads, nheads)` | YOLOv5-style anchor heads (the shared decode). Thresholds, anchors and class count come from `param` (the `[motion]` keys). Checks the model's heads once: F32, HWC, c = 3 x (5 + classes), strides 8/16/32 of the input, in any order. NULL, logged, if they don't fit. |
 | `hal_nn_yolo_decode(y, data, frame_w, frame_h, result)` | Takes the heads' data in that order (`hal_nn_run`'s `out[]`), scales boxes from the model input to `frame_w` x `frame_h` as a stretch. |
 | `hal_nn_yolo_free(y)` | Releases the decoder. |
@@ -1977,8 +1984,9 @@ Separate steps, so a model that is not a detector needs neither.
 | Backend | Build | Platforms |
 |---|---|---|
 | ojzdl (open, CPU SIMD) | `OJZDL=1` | T31 (MXU2), T41 (MXU3) |
+| ipu (the SoC's IPU) | `IPUD=1` | Infinity6C (SSC377, SSC378); see [11-hal-internals.md](11-hal-internals.md#11-the-sigmastar-infinity6c-backend), 11.8 |
 
 The backend vtable is internal (`src/hal_nn_internal.h`): a new engine
 (onna for the T41 NNA, #25) is one entry in `src/hal_nn.c`, with no API
-change. Novatek and Infinity6C build no NN archive.
+change. Novatek builds no NN archive, and Infinity6C only with `IPUD=1`.
 

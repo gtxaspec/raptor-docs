@@ -507,7 +507,7 @@ element. Elements can also be added/removed at runtime via raptorctl.
 |-----|------|---------|-------------|
 | `type` | string | `text` | Element type: `text`, `image`, `overlay`, `receipt` |
 | `position` | string | `top_left` | `top_left`, `top_center`, `top_right`, `bottom_left`, `bottom_center`, `bottom_right`, `center`, or `x,y` |
-| `visible` | bool | `true` | Element visibility |
+| `visible` | bool | `true` | Element visibility. An `overlay` that is hidden here has no buffer until it is shown |
 | `sub_only` | bool | `false` | Render on sub-stream only |
 
 **Text element keys:**
@@ -849,7 +849,7 @@ Motion detection for RMD (state machine) and RVD (IVS pipeline).
 | Key | Type | Default | Description |
 |-----|------|---------|-------------|
 | `enabled` | bool | `false` | Enable motion detection |
-| `algorithm` | string | `move` | Algorithm: `move`, `base_move`, `persondet`, `yolo` |
+| `algorithm` | string | `move` | Algorithm: `move`, `base_move`, `persondet`, `yolo`, `ring` (the NN daemon, `rai`; needs `[rai] enabled = true`) |
 | `sensitivity` | int | `3` | Sensitivity: move 0-4, persondet 0-5 |
 | `grid` | string | `4x4` | Move only: auto-generate ROI grid |
 | `cooldown_sec` | int | `10` | Cooldown after motion stops |
@@ -881,15 +881,25 @@ Motion detection for RMD (state machine) and RVD (IVS pipeline).
 | `num_classes` | int | `4` | Number of classes (must match model) |
 | `conf_threshold` | int | `40` | Confidence threshold (0-100%) |
 | `nms_threshold` | int | `50` | NMS threshold (0-100%) |
-| `detect_interval_ms` | int | `0` | Least time between the starts of two inferences on the standalone (JZDL) inference thread; frames that arrive sooner are released untouched, so the next inference runs on a fresh frame. `0` = every frame (a negative value is taken as 0). Lower it to cap the CPU that detection takes |
+| `detect_interval_ms` | int | `0` | Least time between the starts of two inferences on the standalone (JZDL) inference thread; frames that arrive sooner are released untouched, so the next inference runs on a fresh frame. `0` = every frame (a negative value is taken as 0). Raise it to cap the CPU that detection takes. With `algorithm = ring`, the least time between the frames rvd publishes for `rai` |
+
+---
+
+### `[rai]`
+
+The NN daemon ([32-nn-pipeline-design.md](32-nn-pipeline-design.md), section 6).
+
+| Key | Type | Default | Description |
+|-----|------|---------|-------------|
+| `enabled` | bool | `false` | Run `rai`: detections from the frames rvd publishes with `[motion] algorithm = ring` |
 
 ---
 
 ### `[track]`
 
-PTZ tracking in RMD: while `[motion]` is active with `algorithm = yolo`,
-the head is moved toward a detection through motors-daemon. One move at
-a time; boxes are read once the head has stopped. Off by default.
+PTZ tracking in RMD: while `[motion]` is active with `algorithm = yolo`
+or `ring`, the head is moved toward a detection through motors-daemon. One
+move at a time; boxes are read once the head has stopped. Off by default.
 A value outside its range is held to it with a warning.
 
 | Key | Type | Default | Description |

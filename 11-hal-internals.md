@@ -900,14 +900,17 @@ raptor-hal/src/infinity6c/
     i6c_mi.h, i6c_mi.c # one table of MI entry points per module, and the loader
     hal_caps.c         # the backend's rss_hal_caps_t
     hal_common.c       # rss_hal_create, init/deinit, the ops table, bind
+    hal_rawframe.c     # raw NV12 frames of every stream but the main
     hal_framesource.c  # SNR -> VIF -> ISP -> SCL; a channel is an SCL output port
     hal_encoder.c      # VENC: H.264, H.265, JPEG
     hal_isp.c          # tuning, knob caps, orientation, sensor rate, day/night
     hal_osd.c          # OSD and covers over MI_RGN
     hal_audio.c        # MI_AI capture (the audio archive only)
+    ipu/               # the IPU's runtime, with IPUD=1 (the NN archive only)
 ```
 
-`hal_gpio.c` (plain sysfs) is the one shared source the backend builds.
+`hal_gpio.c` (plain sysfs) is the one shared source the backend builds,
+outside the NN archive of 11.8.
 
 ### 11.2 How it reaches MI
 
@@ -943,10 +946,40 @@ Novatek build never reads the submodule.
 
 SNR -> VIF -> ISP -> SCL -> VENC. A framesource channel is an SCL output
 port; the main stream reaches its encoder through a ring, and a second H.26x
-stream is cascaded off the main's ring. rvd's FS -> OSD -> ENC chain is
-accepted and the OSD stage collapsed: text and images attach to each
-encoder's input, so a main and its sub carry their own regions, and covers
-attach to the scaler port, so one privacy mask covers every stream.
+stream is cascaded off the main's ring, or has a port of its own with
+`RSS_I6C_SUB_SOURCE=port`. rvd's FS -> OSD -> ENC chain is accepted and the
+OSD stage collapsed: text and images attach to each encoder's input, so a
+main and its sub carry their own regions, and covers attach to the scaler
+port, so the main's privacy mask covers its cascaded streams too, and a
+stream on its own port needs one there.
+
+Raw frames (`fs_get_frame`) are packed NV12, available while
+`fs_set_frame_depth` is above 0. Where they come from depends on the stream:
+
+- **A cascaded stream** has no scaler port, so its raw frames come from a
+  spare one: the highest free port, set to the stream's size, and given back
+  at depth 0. It holds the depth plus two frames of media memory while it is
+  open. No privacy mask is on that port, so these frames are uncovered.
+- **A stream on its own port** (`RSS_I6C_SUB_SOURCE=port`, 11.7) shares it
+  with the reader: no second port, and at depth 1, which rvd uses, no more
+  media memory. The frames stop when the stream is stopped, not when only its
+  encoder rests. They carry the privacy mask that is on that port. rvd puts
+  one on the sub's, so detection sees nothing while the sub's privacy is on.
+  With `[stream1] osd_enabled = false` there is none, and privacy covers
+  neither the sub's video nor its raw frames. An extra stream has one only
+  with `osd_enabled = true`: without it, privacy stops the encoder and the raw
+  frames stay uncovered.
+- **The main stream** answers `RSS_ERR_NOTSUP`: its port feeds the encoder
+  ring compressed.
+
+On a stream's own port the encoder's buffers are padded to 32 lines. A height
+that is no multiple of 32 makes `fs_get_frame` copy every frame to a packed
+one, before rvd's own copy to the `nn` ring and also when that has no reader;
+352 lines instead of 360 avoids it.
+
+One channel is read at a time: another answers `RSS_ERR_BUSY`, and so does a
+cascaded stream when no port is free. rvd ends detection with the sub stream,
+wherever the frames come from.
 
 ### 11.5 What answers `RSS_ERR_NOTSUP`
 
@@ -956,7 +989,7 @@ NULL, and `RSS_HAL_CALL` answers `RSS_ERR_NOTSUP`:
 | Area | Implemented | `RSS_ERR_NOTSUP` |
 |---|---|---|
 | System | `get_caps`, `sys_get_version`, `sys_get_timestamp`, `sys_rebase_timestamp`, `bind`, `unbind` | register access, CPU info, `sys_get_bind_by_dest` |
-| Framesource | create, set attributes, destroy, enable, disable | raw frame readback (`fs_get_frame`, `fs_release_frame`, `fs_snap_frame`), rotation, FIFO, delay, pool, undistort |
+| Framesource | create, set attributes, destroy, enable, disable; raw frames of every stream but the main (`fs_set_frame_depth`, `fs_get_frame_depth`, `fs_get_frame`, `fs_release_frame`) | raw frames of the main stream, `fs_snap_frame`, rotation, FIFO, delay, pool, undistort |
 | Encoder | create and destroy channel and group, register, start, stop, poll, get and release frame, IDR, fd, rate-control mode, bitrate, GOP, frame rate, query | GOP attributes (`has_gop_attr` is false), QP and rate-control extras, ROI, VUI, crop, JPEG quality, buffer sharing |
 | ISP | exposure and sensor attributes; brightness, contrast, saturation, DRC, temper, defog, ae_comp and their knob caps; anti-flicker; running mode; hflip, vflip; sensor rate | sharpness, hue, sinter, DPC, highlight depress, backlight compensation, white balance, max gains, AE and AWB attributes, gamma, CCM, the per-sensor `_n` ops |
 | OSD | pool size; create and destroy group; start, stop; create, destroy, register and unregister region; region attributes, data, `osd_show_region` | `osd_get_region_attr`, `osd_get_group_region_attr`, `osd_show`, `osd_set_region_attr_with_timestamp`, `osd_attach_to_group`; the ISP OSD ops |
@@ -986,12 +1019,42 @@ each leaves the backend's default.
 | `RSS_I6C_OSD_PIXFMT` | Narrows the OSD pixel-format probe to one format, for bring-up. The probe creates and destroys a 2x2 region in each format in turn, once per process, and keeps the first `MI_RGN_Create` accepts. | unset: `ARGB4444`, then `ARGB1555` | `ARGB4444`, `ARGB1555`. Any other value matches no format: OSD answers `RSS_ERR_NOTSUP`, and each region rvd creates probes again and logs an error naming the two. |
 | `RSS_I6C_SCL_RING_DIV` | Depth of the ring between the scaler and the main stream's encoder, as a fraction of the frame. Too shallow, and the scaler laps an encoder that is busy with the sub or an IDR: main frames are lost, the stream turns to IDRs and MI's `RewindCnt` climbs (the count alone does not show this, as MI also counts retries that lose nothing). The ring takes about capture width x height x 1.5 / N bytes of MMA; leave it unset on a 64 MB board, where a deeper ring need not fail cleanly (on an SSC377, `2` hung the system). Read when the pipeline starts. | `4` (a quarter frame) | `1` (a whole frame), `2`, `4`. Any other value, an empty one included: a warning, and `4`. |
 
-### 11.8 Tests and CI
+### 11.8 Detection on the IPU
+
+`IPUD=1` builds `libraptor_hal_nn.a` with one backend, `ipu`
+(`src/hal_nn_ipu.c`, over `ipu/ipu_rt.c`), which runs a compiled `.img` model
+through `libmi_ipu.so`, opened at run time like the other MI libraries. It is
+refused on every other platform, and without it no NN archive is built. The
+IPU's types are in `ipu/mi_ipu.h`, not in the submodule of 11.3, and the ABI
+check does not cover them.
+
+The model has one NV12 input with even sides and one to three YOLOv5 heads:
+INT16, five dimensions, three anchors each, on the grid of stride 8, 16 or
+32, with a positive, finite scale. Anything else is refused at load, with the
+reason in the log, and so is a model that asks for a working buffer above
+64 MiB, which the driver can hang on. The backend names the input
+`RSS_NN_NV12` ([10-hal-api.md](10-hal-api.md), 10.1), so `rai` keeps the
+frames in NV12. A frame of the model's input size goes to the IPU without a
+resize, which makes that the cheapest size for the sub stream: with an 800x480
+model on an SSC378DE, a run takes about 56 ms from an 800x480 sub stream and
+79 ms from a 960x540 one.
+
+These checks do not find every damaged file: `libmi_ipu.so` does not check
+its contents for damage, and some damaged models load and then hang the
+camera at the first inference. With `[motion] model_sha256` set to the good
+file's hash, raptor refuses any other file before loading it, also one in the
+image.
+
+The MI libraries stay loaded after `hal_nn_free`, because each unload leaks
+the descriptors they hold on `/dev/mi_sys` and `/dev/mi_ipu`.
+
+### 11.9 Tests and CI
 
 `tests/test_*_i6c.c` include the real `src/infinity6c` sources with MI
 stubbed through the backend's function pointers, and run on the host under
 ASan and UBSan: `make -C tests test-i6c` (needs `sigmastar-mi-headers`, not
-`ingenic-headers`); `make -C tests test` runs them with the rest. The
-`Infinity6C` workflow builds `PLATFORM=INFINITY6C` with
-`arm-linux-gnueabihf-gcc` under `-Werror`, ABI check first, and runs
-`test-i6c` on every pull request and push to `main`.
+`ingenic-headers`). `test_nn_ipu` runs with them, over a stand-in for the
+IPU. `make -C tests test` runs them with the rest. The `Infinity6C` workflow
+builds `PLATFORM=INFINITY6C` with `arm-linux-gnueabihf-gcc` under `-Werror`,
+with and without `IPUD=1`, ABI check first, and runs `test-i6c` on every pull
+request and push to `main`.
